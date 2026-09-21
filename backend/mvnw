@@ -1,0 +1,4 @@
+#!/bin/sh
+# Maven Wrapper 启动脚本（等价于官方 mvnw 的精简实现）
+BASEDIR=$(cd "$(dirname "$0")" && pwd)
+exec java -Dmaven.multiModuleProjectDirectory="$BASEDIR" -classpath "$BASEDIR/.mvn/wrapper/maven-wrapper.jar" org.apache.maven.wrapper.MavenWrapperMain "$@"

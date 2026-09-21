@@ -1,0 +1,57 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useUserStore } from '../stores/user'
+
+/**
+ * 路由表（DOC-003 §5/§6）。本批（任务卡01）仅登录/首页占位/后台占位；
+ * 电影、选座、订单等页面在后续任务卡中加入。
+ */
+const routes = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('../views/login/Login.vue')
+  },
+  {
+    path: '/',
+    name: 'home',
+    component: () => import('../views/user/Home.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/admin',
+    name: 'admin',
+    component: () => import('../views/admin/AdminHome.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/'
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes
+})
+
+/**
+ * 路由守卫（DOC-003 §6）：
+ * - 未登录访问需登录页面 → /login?redirect=<原路径>
+ * - 非 ADMIN 访问 /admin → 跳回 /
+ * - 登录成功回跳规则在 Login.vue 中实现：redirect 优先，否则按角色分流
+ */
+router.beforeEach((to) => {
+  const userStore = useUserStore()
+  if (to.meta.requiresAuth && !userStore.isLogin) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.requiresAdmin && !userStore.isAdmin) {
+    return { path: '/' }
+  }
+  if (to.path === '/login' && userStore.isLogin) {
+    return { path: '/' }
+  }
+  return true
+})
+
+export default router
