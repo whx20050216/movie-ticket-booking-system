@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.cinema.common.BizException;
 import com.example.cinema.common.PageResult;
+import com.example.cinema.dto.MovieSaveRequest;
 import com.example.cinema.dto.ScheduleView;
 import com.example.cinema.entity.Hall;
 import com.example.cinema.entity.Movie;
@@ -114,5 +115,92 @@ public class MovieServiceImpl implements MovieService {
             view.setAvailableCount(availableMap.getOrDefault(s.getId(), 0L));
             return view;
         }).collect(Collectors.toList());
+    }
+
+    // ------------------------------------------------------------------
+    // A2 管理端
+    // ------------------------------------------------------------------
+
+    @Override
+    public PageResult<Movie> adminList(int page, int size, String status, String keyword) {
+        LambdaQueryWrapper<Movie> wrapper = new LambdaQueryWrapper<Movie>()
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(Movie::getTitle, keyword)
+                        .or()
+                        .like(Movie::getDirector, keyword)
+                        .or()
+                        .like(Movie::getActors, keyword))
+                .eq(StringUtils.hasText(status), Movie::getStatus, status)
+                .orderByDesc(Movie::getId);
+        return PageResult.of(movieMapper.selectPage(new Page<>(page, size), wrapper));
+    }
+
+    @Override
+    public Movie adminCreate(MovieSaveRequest request) {
+        Movie movie = new Movie();
+        fillMovie(movie, request);
+        movieMapper.insert(movie);
+        return movie;
+    }
+
+    @Override
+    public Movie adminUpdate(MovieSaveRequest request) {
+        Movie movie = movieMapper.selectById(request.getId());
+        if (movie == null) {
+            throw BizException.of(404, "电影不存在");
+        }
+        fillMovie(movie, request);
+        movieMapper.updateById(movie);
+        return movie;
+    }
+
+    @Override
+    public void adminDelete(Long id) {
+        Movie movie = movieMapper.selectById(id);
+        if (movie == null) {
+            throw BizException.of(404, "电影不存在");
+        }
+        if (hasFutureSchedule(id)) {
+            // 有排期的电影禁止物理删除，只能下架（DOC-003 §3.6 A2）
+            throw BizException.of(409, "该电影存在有效排期，只能下架不能删除");
+        }
+        movieMapper.deleteById(id);
+    }
+
+    @Override
+    public void updateStatus(Long id, String status) {
+        Movie movie = movieMapper.selectById(id);
+        if (movie == null) {
+            throw BizException.of(404, "电影不存在");
+        }
+        if (!"UPCOMING".equals(status) && !"SHOWING".equals(status) && !"OFF".equals(status)) {
+            throw BizException.of(400, "状态值不合法");
+        }
+        Movie update = new Movie();
+        update.setId(id);
+        update.setStatus(status);
+        movieMapper.updateById(update);
+    }
+
+    private void fillMovie(Movie movie, MovieSaveRequest request) {
+        movie.setTitle(request.getTitle());
+        movie.setPoster(request.getPoster());
+        movie.setSynopsis(request.getSynopsis());
+        movie.setDirector(request.getDirector());
+        movie.setActors(request.getActors());
+        movie.setDuration(request.getDuration());
+        movie.setGenre(request.getGenre());
+        movie.setReleaseDate(request.getReleaseDate());
+        movie.setRating(request.getRating());
+        movie.setStatus(request.getStatus());
+    }
+
+    /** "有排期" = 存在 show_date >= 今天且 status=1 的排期（DOC-003 §3.6） */
+    private boolean hasFutureSchedule(Long movieId) {
+        Long count = scheduleMapper.selectCount(new LambdaQueryWrapper<Schedule>()
+                .eq(Schedule::getMovieId, movieId)
+                .ge(Schedule::getShowDate, LocalDate.now())
+                .eq(Schedule::getStatus, 1));
+        return count != null && count > 0;
     }
 }

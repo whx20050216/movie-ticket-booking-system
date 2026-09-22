@@ -1,0 +1,113 @@
+<template>
+  <div>
+    <div class="query-bar">
+      <el-button type="success" @click="openDialog()">新增影厅</el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="rows" border stripe>
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="name" label="影厅名" min-width="140" />
+      <el-table-column label="座位布局" width="140">
+        <template #default="{ row }">{{ row.rows }} 行 × {{ row.cols }} 列（{{ row.rows * row.cols }} 座）</template>
+      </el-table-column>
+      <el-table-column label="操作" width="160" fixed="right">
+        <template #default="{ row }">
+          <el-button size="small" @click="openDialog(row)">编辑</el-button>
+          <el-popconfirm title="确定删除该影厅？有有效排期的影厅无法删除" @confirm="remove(row)">
+            <template #reference>
+              <el-button size="small" type="danger">删除</el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-dialog v-model="dialog.visible" :title="dialog.form.id ? '编辑影厅' : '新增影厅'" width="420px">
+      <el-form ref="formRef" :model="dialog.form" :rules="rules" label-width="90px">
+        <el-form-item label="影厅名" prop="name">
+          <el-input v-model="dialog.form.name" placeholder="如：3号厅" />
+        </el-form-item>
+        <el-form-item label="行数" prop="rows">
+          <el-input-number v-model="dialog.form.rows" :min="1" :max="30" />
+        </el-form-item>
+        <el-form-item label="列数" prop="cols">
+          <el-input-number v-model="dialog.form.cols" :min="1" :max="30" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="dialog.saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { adminGetHalls, adminCreateHall, adminUpdateHall, adminDeleteHall } from '../../api/admin'
+
+const loading = ref(false)
+const rows = ref([])
+const formRef = ref()
+const dialog = reactive({ visible: false, saving: false, form: {} })
+
+const rules = {
+  name: [{ required: true, message: '请输入影厅名', trigger: 'blur' }],
+  rows: [{ required: true, message: '请输入行数', trigger: 'blur' }],
+  cols: [{ required: true, message: '请输入列数', trigger: 'blur' }]
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await adminGetHalls()
+    rows.value = res.data
+  } finally {
+    loading.value = false
+  }
+}
+
+function openDialog(row) {
+  dialog.form = row ? { ...row } : { name: '', rows: 8, cols: 10 }
+  dialog.visible = true
+}
+
+async function save() {
+  await formRef.value.validate()
+  dialog.saving = true
+  try {
+    if (dialog.form.id) {
+      await adminUpdateHall(dialog.form)
+      ElMessage.success('更新成功')
+    } else {
+      await adminCreateHall(dialog.form)
+      ElMessage.success('新增成功')
+    }
+    dialog.visible = false
+    load()
+  } finally {
+    dialog.saving = false
+  }
+}
+
+async function remove(row) {
+  try {
+    await adminDeleteHall(row.id)
+    ElMessage.success('删除成功')
+    load()
+  } catch {
+    // 失败消息（如存在有效排期/订单）由 axios 拦截器统一提示
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.query-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+</style>

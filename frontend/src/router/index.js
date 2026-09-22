@@ -25,8 +25,14 @@ const routes = [
   {
     path: '/admin',
     name: 'admin',
-    component: () => import('../views/admin/AdminHome.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true }
+    component: () => import('../views/admin/AdminLayout.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+    redirect: '/admin/movies',
+    children: [
+      { path: 'movies', component: () => import('../views/admin/AdminMovies.vue') },
+      { path: 'halls', component: () => import('../views/admin/AdminHalls.vue') },
+      { path: 'schedules', component: () => import('../views/admin/AdminSchedules.vue') }
+    ]
   },
   {
     path: '/:pathMatch(.*)*',

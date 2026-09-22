@@ -1,6 +1,7 @@
 package com.example.cinema.service;
 
 import com.example.cinema.common.PageResult;
+import com.example.cinema.dto.MovieSaveRequest;
 import com.example.cinema.dto.ScheduleView;
 import com.example.cinema.entity.Movie;
 
@@ -20,4 +21,22 @@ public interface MovieService {
      * availableCount 只统计 AVAILABLE 座位，GROUP BY 一次查出（禁止 N+1）。
      */
     List<ScheduleView> listSchedules(Long movieId, LocalDate date, Long hallId);
+
+    /** A2 管理端分页：status 不传返回全部状态 */
+    PageResult<Movie> adminList(int page, int size, String status, String keyword);
+
+    /** A2 新增电影 */
+    Movie adminCreate(MovieSaveRequest request);
+
+    /** A2 更新电影 */
+    Movie adminUpdate(MovieSaveRequest request);
+
+    /**
+     * A2 删除电影："有排期"（存在 show_date >= 今天且 status=1 的排期）禁止删除只能下架；
+     * 仅历史场次不影响删除。
+     */
+    void adminDelete(Long id);
+
+    /** A2 上/下架 */
+    void updateStatus(Long id, String status);
 }
