@@ -176,13 +176,23 @@ async function loadSchedules() {
   }
 }
 
-/** 选座：未登录跳 /login?redirect=/seat/{scheduleId}（登录回跳 404 属预期，卡4 实现选座页） */
+/** 选座：未登录跳 /login?redirect=/seat/{scheduleId}（登录后回跳）；场次信息经 query 传给选座页 */
 function goSeat(schedule) {
   const target = `/seat/${schedule.scheduleId}`
   if (!userStore.isLogin) {
     router.push({ path: '/login', query: { redirect: target } })
   } else {
-    router.push(target)
+    router.push({
+      path: target,
+      query: {
+        movieId,
+        title: movie.value?.title || '',
+        date: selectedDate.value,
+        time: schedule.startTime,
+        hall: schedule.hallName,
+        price: schedule.price
+      }
+    })
   }
 }
 

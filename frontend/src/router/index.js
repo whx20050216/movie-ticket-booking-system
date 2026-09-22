@@ -2,8 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '../stores/user'
 
 /**
- * 路由表（DOC-003 §5/§6）。本批（任务卡01）仅登录/首页占位/后台占位；
- * 电影、选座、订单等页面在后续任务卡中加入。
+ * 路由表（DOC-003 §5/§6）。
+ * 未登录访问需登录页面（选座、支付、后台）由路由守卫统一跳 /login?redirect=<原路径>
  */
 const routes = [
   {
@@ -21,6 +21,18 @@ const routes = [
     path: '/movie/:id',
     name: 'movieDetail',
     component: () => import('../views/user/MovieDetail.vue')
+  },
+  {
+    path: '/seat/:scheduleId',
+    name: 'seat',
+    meta: { requiresAuth: true },
+    component: () => import('../views/user/SeatSelect.vue')
+  },
+  {
+    path: '/pay/:orderId',
+    name: 'pay',
+    meta: { requiresAuth: true },
+    component: () => import('../views/user/Pay.vue')
   },
   {
     path: '/admin',
