@@ -1,66 +1,244 @@
 <template>
   <div class="home-page">
-    <el-card class="placeholder-card">
-      <template #header>
-        <div class="card-header">
-          <span>首页（任务卡01 占位页）</span>
-          <div>
-            <el-button v-if="userStore.isAdmin" size="small" @click="router.push('/admin')">
-              进入后台
-            </el-button>
-            <el-button size="small" type="danger" plain @click="handleLogout">退出登录</el-button>
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="brand" @click="goHome">🎬 电影院订票系统</div>
+      <div class="search-box">
+        <el-input
+          v-model="keyword"
+          placeholder="搜索电影名 / 导演 / 主演"
+          clearable
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        >
+          <template #append>
+            <el-button :icon="Search" @click="handleSearch" />
+          </template>
+        </el-input>
+      </div>
+      <div class="user-area">
+        <template v-if="userStore.isLogin">
+          <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+          <el-button v-if="userStore.isAdmin" size="small" @click="router.push('/admin')">后台</el-button>
+          <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
+        </template>
+        <el-button v-else size="small" type="primary" @click="goLogin">登录 / 注册</el-button>
+      </div>
+    </header>
+
+    <!-- 正在热映 -->
+    <main class="main">
+      <h3 class="section-title">正在热映</h3>
+      <div v-loading="loading" class="movie-grid">
+        <div v-for="movie in movies" :key="movie.id" class="movie-card" @click="goDetail(movie.id)">
+          <div class="poster-wrap">
+            <el-image :src="movie.poster" fit="cover" class="poster" lazy>
+              <template #error>
+                <div class="poster-fallback">暂无海报</div>
+              </template>
+            </el-image>
+            <span v-if="movie.rating != null" class="rating">{{ movie.rating.toFixed(1) }}</span>
           </div>
+          <div class="movie-title">{{ movie.title }}</div>
         </div>
-      </template>
-      <el-result
-        icon="success"
-        title="登录成功"
-        :sub-title="`当前用户名：${profile.nickname || userStore.username}（角色：${profile.role || userStore.user?.role}）`"
-      />
-      <el-descriptions v-if="profile.username" :column="2" border>
-        <el-descriptions-item label="用户名">{{ profile.username }}</el-descriptions-item>
-        <el-descriptions-item label="昵称">{{ profile.nickname }}</el-descriptions-item>
-        <el-descriptions-item label="手机号">{{ profile.phone || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="邮箱">{{ profile.email || '-' }}</el-descriptions-item>
-      </el-descriptions>
-    </el-card>
+        <el-empty v-if="!loading && movies.length === 0" description="没有找到相关电影" class="empty" />
+      </div>
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="size"
+          :total="total"
+          :page-sizes="[8, 12, 24]"
+          layout="total, sizes, prev, pager, next"
+          background
+          @change="loadMovies"
+        />
+      </div>
+
+      <!-- 猜你喜欢：F14 本批不做，仅占位（DOC-003 §6：不发起 /extras/* 请求） -->
+      <h3 class="section-title">猜你喜欢</h3>
+      <div class="recommend-placeholder">
+        <el-card shadow="never" class="placeholder-card">
+          <el-icon :size="32"><Lock /></el-icon>
+          <p>登录后查看</p>
+          <el-button v-if="!userStore.isLogin" type="primary" size="small" @click="goLogin">
+            立即登录
+          </el-button>
+        </el-card>
+      </div>
+    </main>
   </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { getProfile } from '../../api/auth'
+import { useRoute, useRouter } from 'vue-router'
+import { Search, Lock } from '@element-plus/icons-vue'
+import { getMovies } from '../../api/movie'
 import { useUserStore } from '../../stores/user'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
-const profile = ref({})
 
-onMounted(async () => {
-  // 调用需鉴权的资料接口，证明"前端 → 后端 → MySQL"全链路通畅
-  const res = await getProfile()
-  profile.value = res.data
-})
+const keyword = ref('')
+const movies = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(12)
+const loading = ref(false)
+
+async function loadMovies() {
+  loading.value = true
+  try {
+    const res = await getMovies({ page: page.value, size: size.value, keyword: keyword.value || undefined })
+    movies.value = res.data.records
+    total.value = res.data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleSearch() {
+  page.value = 1
+  loadMovies()
+}
+
+function goDetail(id) {
+  router.push(`/movie/${id}`)
+}
+
+function goHome() {
+  keyword.value = ''
+  page.value = 1
+  loadMovies()
+}
+
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
 
 function handleLogout() {
   userStore.logout()
-  router.push('/login')
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
+
+onMounted(loadMovies)
 </script>
 
 <style scoped>
-.home-page {
-  padding: 40px;
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 32px;
+  background: #1f2d3d;
+  color: #fff;
+}
+.brand {
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.search-box {
+  flex: 1;
+  max-width: 480px;
+}
+.user-area {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.username {
+  color: #ffd04b;
+}
+.main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+}
+.section-title {
+  margin: 24px 0 16px;
+  border-left: 4px solid #f56c6c;
+  padding-left: 8px;
+}
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
+  min-height: 200px;
+}
+.movie-card {
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.movie-card:hover {
+  transform: translateY(-4px);
+}
+.poster-wrap {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  aspect-ratio: 5 / 7;
+  background: #e4e7ed;
+}
+.poster {
+  width: 100%;
+  height: 100%;
+}
+.poster-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: #909399;
+  font-size: 14px;
+}
+.rating {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffb400;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.movie-title {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 14px;
+  color: #303133;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.empty {
+  grid-column: 1 / -1;
+}
+.pager {
   display: flex;
   justify-content: center;
+  margin-top: 24px;
+}
+.recommend-placeholder {
+  display: flex;
 }
 .placeholder-card {
-  width: 640px;
-}
-.card-header {
+  width: 100%;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
+  color: #909399;
+}
+.placeholder-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 8px;
+  padding: 32px;
 }
 </style>

@@ -14,8 +14,13 @@ const routes = [
   {
     path: '/',
     name: 'home',
-    component: () => import('../views/user/Home.vue'),
-    meta: { requiresAuth: true }
+    // 游客可浏览首页（DOC-003 §6 未登录首页策略）
+    component: () => import('../views/user/Home.vue')
+  },
+  {
+    path: '/movie/:id',
+    name: 'movieDetail',
+    component: () => import('../views/user/MovieDetail.vue')
   },
   {
     path: '/admin',
