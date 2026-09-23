@@ -56,14 +56,31 @@
         />
       </div>
 
-      <!-- 猜你喜欢：F14 本批不做，仅占位（DOC-003 §6：不发起 /extras/* 请求） -->
+      <!-- 猜你喜欢：F14 电影推荐（仅登录用户请求 /extras/recommend，DOC-003 §6） -->
       <h3 class="section-title">猜你喜欢</h3>
-      <div class="recommend-placeholder">
+      <div v-if="!userStore.isLogin" class="recommend-guest">
         <el-card shadow="never" class="placeholder-card">
           <el-icon :size="32"><Lock /></el-icon>
-          <p>即将上线，敬请期待</p>
+          <p>登录后查看为你推荐的电影</p>
+          <el-button type="primary" size="small" @click="goLogin">登录 / 注册</el-button>
         </el-card>
       </div>
+      <template v-else>
+        <div v-loading="recoLoading" class="movie-grid">
+          <div v-for="movie in recommends" :key="movie.id" class="movie-card" @click="goDetail(movie.id)">
+            <div class="poster-wrap">
+              <el-image :src="movie.poster" fit="cover" class="poster" lazy>
+                <template #error>
+                  <div class="poster-fallback">暂无海报</div>
+                </template>
+              </el-image>
+              <span v-if="movie.rating != null" class="rating">{{ movie.rating.toFixed(1) }}</span>
+            </div>
+            <div class="movie-title">{{ movie.title }}</div>
+          </div>
+          <el-empty v-if="!recoLoading && recommends.length === 0" description="暂无推荐，多买几张票试试~" class="empty" />
+        </div>
+      </template>
     </main>
   </div>
 </template>
@@ -73,6 +90,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Lock } from '@element-plus/icons-vue'
 import { getMovies } from '../../api/movie'
+import { getRecommend } from '../../api/extras'
 import { useUserStore } from '../../stores/user'
 
 const router = useRouter()
@@ -85,6 +103,8 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(12)
 const loading = ref(false)
+const recoLoading = ref(false)
+const recommends = ref([])
 
 async function loadMovies() {
   loading.value = true
@@ -94,6 +114,20 @@ async function loadMovies() {
     total.value = res.data.total
   } finally {
     loading.value = false
+  }
+}
+
+/** F14 猜你喜欢：仅登录用户请求（游客不发起 /extras/* 请求，DOC-003 §6） */
+async function loadRecommends() {
+  if (!userStore.isLogin) return
+  recoLoading.value = true
+  try {
+    const res = await getRecommend()
+    recommends.value = res.data
+  } catch {
+    recommends.value = []
+  } finally {
+    recoLoading.value = false
   }
 }
 
@@ -121,7 +155,10 @@ function handleLogout() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 
-onMounted(loadMovies)
+onMounted(() => {
+  loadMovies()
+  loadRecommends()
+})
 </script>
 
 <style scoped>
@@ -223,7 +260,7 @@ onMounted(loadMovies)
   justify-content: center;
   margin-top: 24px;
 }
-.recommend-placeholder {
+.recommend-guest {
   display: flex;
 }
 .placeholder-card {
