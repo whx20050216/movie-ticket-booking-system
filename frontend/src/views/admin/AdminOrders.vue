@@ -1,5 +1,9 @@
 <template>
   <div v-loading="loading" class="page">
+    <!-- 返回导航（DOC-003 v1.3.6 §5：后台各页 → 后台布局） -->
+    <div class="page-back">
+      <el-button size="small" @click="$router.push('/admin')">← 返回后台</el-button>
+    </div>
     <!-- 查询栏：orderNo 精确 / username 模糊 / status 组合筛选（DOC-003 §3.6 A5） -->
     <div class="query-bar">
       <el-input
@@ -141,6 +145,9 @@ onMounted(loadOrders)
 <style scoped>
 .page {
   padding: 16px;
+}
+.page-back {
+  margin-bottom: 12px;
 }
 .query-bar {
   display: flex;

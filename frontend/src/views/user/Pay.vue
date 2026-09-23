@@ -1,6 +1,8 @@
 <template>
   <div class="pay-page">
     <header class="topbar">
+      <!-- 返回导航（DOC-003 v1.3.6 §5：支付页 → 订单列表，支付流程返回需确认） -->
+      <el-button size="small" class="back-btn" @click="goBack">← 返回</el-button>
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
       <div class="user-area">
         <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
@@ -215,6 +217,20 @@ async function handleCancel() {
   }
 }
 
+/** 返回上一级（订单列表）；支付流程页返回前需确认（DOC-003 v1.3.6 §5） */
+async function goBack() {
+  try {
+    await ElMessageBox.confirm('订单仍在支付倒计时，确定返回"我的订单"吗？', '返回确认', {
+      type: 'warning',
+      confirmButtonText: '确定返回',
+      cancelButtonText: '继续支付'
+    })
+  } catch {
+    return
+  }
+  router.push('/orders')
+}
+
 function handleLogout() {
   userStore.logout()
   router.push({ path: '/login', query: { redirect: route.fullPath } })
@@ -228,9 +244,13 @@ onBeforeUnmount(() => clearInterval(timer))
 .topbar {
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 12px 32px;
   background: #1f2d3d;
   color: #fff;
+}
+.back-btn {
+  color: #c0c4cc;
 }
 .brand {
   font-size: 18px;

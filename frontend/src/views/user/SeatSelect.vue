@@ -1,6 +1,8 @@
 <template>
   <div class="seat-page">
     <header class="topbar">
+      <!-- 返回导航（DOC-003 v1.3.6 §5：选座页 → 详情页，支付流程返回需确认） -->
+      <el-button size="small" class="back-btn" @click="goBack">← 返回</el-button>
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
       <div class="user-area">
         <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
@@ -23,6 +25,19 @@
           <p class="meta">
             {{ info.date }} {{ info.time }} · {{ seatMap.hallName }} · 单价 ¥{{ unitPrice }}
           </p>
+        </div>
+
+        <!-- F13 智能推荐选座：1~6 人座按钮组，推荐仅预选不写库，可再手动调整 -->
+        <div class="recommend-bar">
+          <span class="rec-label">智能推荐</span>
+          <el-button
+            v-for="n in 6"
+            :key="n"
+            size="small"
+            :type="recCount === n ? 'primary' : 'default'"
+            :loading="recommending === n"
+            @click="recommend(n)"
+          >{{ n }}人座</el-button>
         </div>
 
         <div class="screen">银幕</div>
@@ -79,8 +94,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { getSeatMap, createOrder } from '../../api/order'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getSeatMap, createOrder, recommendSeats } from '../../api/order'
 import { useUserStore } from '../../stores/user'
 
 const route = useRoute()
@@ -96,6 +111,8 @@ const error = ref(false)
 const seatMap = ref(null)
 const selected = ref([])
 const submitting = ref(false)
+const recommending = ref(0)
+const recCount = ref(0)
 
 const unitPrice = computed(() => Number(info.price || 0).toFixed(2))
 const totalPrice = computed(() => (Number(info.price || 0) * selected.value.length).toFixed(2))
@@ -128,11 +145,26 @@ function toggleSeat(r, c) {
   const idx = selected.value.findIndex((s) => s.row === r && s.col === c)
   if (idx >= 0) {
     selected.value.splice(idx, 1)
+    recCount.value = 0
   } else if (selected.value.length >= MAX_SEATS) {
     ElMessage.warning(`最多选择 ${MAX_SEATS} 个座位`)
   } else {
     selected.value.push({ row: r, col: c })
     selected.value.sort((a, b) => a.row - b.row || a.col - b.col)
+  }
+}
+
+/** F13 智能推荐：清空当前已选并高亮推荐连座（可再手动调整后下单） */
+async function recommend(n) {
+  recommending.value = n
+  try {
+    const res = await recommendSeats({ scheduleId: Number(scheduleId), count: n })
+    selected.value = res.data.map((s) => ({ row: s.row, col: s.col }))
+    recCount.value = n
+  } catch {
+    // 409"该场次暂无连座，请手动选择"由响应拦截器统一提示
+  } finally {
+    recommending.value = 0
   }
 }
 
@@ -166,9 +198,24 @@ async function submitOrder() {
   }
 }
 
-function goBack() {
-  if (info.movieId) router.push(`/movie/${info.movieId}`)
-  else router.push('/')
+/** 返回上一级（详情页）；已进入支付流程（有已选座位）时返回前确认（DOC-003 v1.3.6 §5） */
+async function goBack() {
+  if (selected.value.length > 0) {
+    try {
+      await ElMessageBox.confirm('返回后将丢失当前已选座位，确定返回吗？', '返回确认', {
+        type: 'warning',
+        confirmButtonText: '确定返回',
+        cancelButtonText: '继续选座'
+      })
+    } catch {
+      return
+    }
+  }
+  if (info.movieId) {
+    router.push({ path: `/movie/${info.movieId}`, query: { date: info.date } })
+  } else {
+    router.push('/')
+  }
 }
 
 function handleLogout() {
@@ -183,9 +230,13 @@ onMounted(loadSeatMap)
 .topbar {
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 12px 32px;
   background: #1f2d3d;
   color: #fff;
+}
+.back-btn {
+  color: #c0c4cc;
 }
 .brand {
   font-size: 18px;
@@ -216,6 +267,17 @@ onMounted(loadSeatMap)
 .meta {
   margin: 0;
   color: #606266;
+}
+.recommend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.rec-label {
+  color: #606266;
+  font-size: 13px;
 }
 .screen {
   margin: 24px auto 32px;

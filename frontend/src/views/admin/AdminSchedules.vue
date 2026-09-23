@@ -1,5 +1,9 @@
 <template>
   <div>
+    <!-- 返回导航（DOC-003 v1.3.6 §5：后台各页 → 后台布局） -->
+    <div class="page-back">
+      <el-button size="small" @click="$router.push('/admin')">← 返回后台</el-button>
+    </div>
     <!-- 查询栏 -->
     <div class="query-bar">
       <el-date-picker v-model="query.date" type="date" value-format="YYYY-MM-DD" placeholder="按日期筛选"
@@ -191,5 +195,8 @@ onMounted(() => load())
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+.page-back {
+  padding: 12px 16px 0;
 }
 </style>

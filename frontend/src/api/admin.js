@@ -65,3 +65,17 @@ export function adminGetOrders(params) {
 export function adminRefundOrder(id) {
   return request.post(`/admin/orders/${id}/refund`)
 }
+
+// A6 销售统计
+export function adminGetSalesStats(params) {
+  return request.get('/admin/stats/sales', { params })
+}
+
+// A7 用户管理
+export function adminGetUsers(params) {
+  return request.get('/admin/users', { params })
+}
+
+export function adminUpdateUserStatus(id, status) {
+  return request.put(`/admin/users/${id}/status`, { status })
+}

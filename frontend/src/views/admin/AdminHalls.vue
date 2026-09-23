@@ -1,5 +1,9 @@
 <template>
   <div>
+    <!-- 返回导航（DOC-003 v1.3.6 §5：后台各页 → 后台布局） -->
+    <div class="page-back">
+      <el-button size="small" @click="$router.push('/admin')">← 返回后台</el-button>
+    </div>
     <div class="query-bar">
       <el-button type="success" @click="openDialog()">新增影厅</el-button>
     </div>
@@ -109,5 +113,8 @@ onMounted(load)
   display: flex;
   gap: 12px;
   margin-bottom: 16px;
+}
+.page-back {
+  padding: 12px 16px 0;
 }
 </style>

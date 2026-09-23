@@ -1,6 +1,8 @@
 <template>
   <div class="orders-page">
     <header class="topbar">
+      <!-- 返回导航（DOC-003 v1.3.6 §5：我的订单 → 首页） -->
+      <el-button size="small" class="back-btn" @click="router.push('/')">← 返回</el-button>
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
       <div class="user-area">
         <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
@@ -206,9 +208,13 @@ onBeforeUnmount(() => clearInterval(timer))
 .topbar {
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 12px 32px;
   background: #1f2d3d;
   color: #fff;
+}
+.back-btn {
+  color: #c0c4cc;
 }
 .brand {
   font-size: 18px;

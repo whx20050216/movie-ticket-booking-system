@@ -1,5 +1,7 @@
 package com.example.cinema.service;
 
+import com.example.cinema.common.PageResult;
+import com.example.cinema.dto.AdminUserView;
 import com.example.cinema.dto.LoginResponse;
 import com.example.cinema.dto.RegisterRequest;
 import com.example.cinema.dto.UpdatePasswordRequest;
@@ -22,4 +24,10 @@ public interface UserService {
 
     /** 修改密码：校验原密码后更新为新密码散列 */
     void updatePassword(Long userId, UpdatePasswordRequest request);
+
+    /** A7 用户列表（分页） */
+    PageResult<AdminUserView> adminList(int page, int size);
+
+    /** A7 启用/封禁（status 1/0）；封禁由 JWT 拦截器实时校验 user.status 立即生效（DOC-003 §4.6） */
+    void adminUpdateStatus(Long id, Integer status);
 }

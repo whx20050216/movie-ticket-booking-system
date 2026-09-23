@@ -50,7 +50,9 @@ const routes = [
       { path: 'movies', component: () => import('../views/admin/AdminMovies.vue') },
       { path: 'halls', component: () => import('../views/admin/AdminHalls.vue') },
       { path: 'schedules', component: () => import('../views/admin/AdminSchedules.vue') },
-      { path: 'orders', component: () => import('../views/admin/AdminOrders.vue') }
+      { path: 'orders', component: () => import('../views/admin/AdminOrders.vue') },
+      { path: 'stats', component: () => import('../views/admin/AdminStats.vue') },
+      { path: 'users', component: () => import('../views/admin/AdminUsers.vue') }
     ]
   },
   {

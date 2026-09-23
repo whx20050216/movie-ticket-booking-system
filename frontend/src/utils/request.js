@@ -29,6 +29,15 @@ request.interceptors.response.use(
       if (body.code === 200) {
         return body
       }
+      // 401（未登录/令牌失效/账号封禁）：清除登录态并跳转 /login（含响应体 code=401 的形态）
+      if (body.code === 401) {
+        const userStore = useUserStore()
+        userStore.logout()
+        const current = router.currentRoute.value
+        if (current.path !== '/login') {
+          router.push({ path: '/login', query: { redirect: current.fullPath } })
+        }
+      }
       ElMessage.error(body.msg || '请求失败')
       return Promise.reject(new Error(body.msg || '请求失败'))
     }

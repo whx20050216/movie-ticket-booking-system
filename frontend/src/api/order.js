@@ -5,6 +5,11 @@ export function getSeatMap(scheduleId) {
   return request.get(`/seats/${scheduleId}`)
 }
 
+/** F13 智能推荐选座（1~6，越界 400；无连座 409；只读不写库） */
+export function recommendSeats(data) {
+  return request.post('/seats/recommend', data)
+}
+
 /** 订单模块（DOC-003 §3.4，需登录） */
 export function createOrder(data) {
   return request.post('/orders', data)

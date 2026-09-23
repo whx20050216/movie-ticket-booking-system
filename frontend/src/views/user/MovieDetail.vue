@@ -10,6 +10,8 @@
 
   <div v-else class="detail-page">
     <header class="topbar">
+      <!-- 返回导航（DOC-003 v1.3.6 §5：详情页 → 首页） -->
+      <el-button size="small" class="back-btn" @click="router.push('/')">← 返回</el-button>
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
       <div class="user-area">
         <template v-if="userStore.isLogin">
@@ -207,6 +209,10 @@ function handleLogout() {
 }
 
 onMounted(() => {
+  // 选座页返回时携带原场次上下文（DOC-003 v1.3.6 §5）：恢复所选日期
+  if (route.query.date) {
+    selectedDate.value = String(route.query.date)
+  }
   loadMovie()
   loadSchedules()
 })
@@ -216,9 +222,13 @@ onMounted(() => {
 .topbar {
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 12px 32px;
   background: #1f2d3d;
   color: #fff;
+}
+.back-btn {
+  color: #c0c4cc;
 }
 .brand {
   font-size: 18px;

@@ -1,5 +1,6 @@
 <template>
   <div>
+    <!-- 电影管理为后台顶层页面，不设返回按钮（DOC-003 v1.3.6 §5） -->
     <!-- 查询栏 -->
     <div class="query-bar">
       <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px">
@@ -213,5 +214,8 @@ onMounted(() => load())
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+.page-back {
+  padding: 12px 16px 0;
 }
 </style>
