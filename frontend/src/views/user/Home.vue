@@ -19,6 +19,7 @@
       <div class="user-area">
         <template v-if="userStore.isLogin">
           <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+          <el-button size="small" @click="router.push('/orders')">我的订单</el-button>
           <el-button v-if="userStore.isAdmin" size="small" @click="router.push('/admin')">后台</el-button>
           <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
         </template>
@@ -60,10 +61,7 @@
       <div class="recommend-placeholder">
         <el-card shadow="never" class="placeholder-card">
           <el-icon :size="32"><Lock /></el-icon>
-          <p>登录后查看</p>
-          <el-button v-if="!userStore.isLogin" type="primary" size="small" @click="goLogin">
-            立即登录
-          </el-button>
+          <p>即将上线，敬请期待</p>
         </el-card>
       </div>
     </main>

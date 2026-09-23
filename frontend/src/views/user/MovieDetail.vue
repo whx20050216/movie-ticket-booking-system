@@ -14,6 +14,7 @@
       <div class="user-area">
         <template v-if="userStore.isLogin">
           <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+          <el-button size="small" @click="router.push('/orders')">我的订单</el-button>
           <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
         </template>
         <el-button v-else size="small" type="primary" @click="goLogin">登录 / 注册</el-button>

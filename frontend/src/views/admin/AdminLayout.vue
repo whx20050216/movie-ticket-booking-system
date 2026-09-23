@@ -7,6 +7,7 @@
         <el-menu-item index="/admin/movies">电影管理</el-menu-item>
         <el-menu-item index="/admin/halls">影厅管理</el-menu-item>
         <el-menu-item index="/admin/schedules">排期管理</el-menu-item>
+        <el-menu-item index="/admin/orders">订单管理</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>

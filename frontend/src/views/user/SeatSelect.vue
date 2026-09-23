@@ -4,6 +4,7 @@
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
       <div class="user-area">
         <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+        <el-button size="small" @click="router.push('/orders')">我的订单</el-button>
         <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
       </div>
     </header>
@@ -147,7 +148,7 @@ async function loadSeatMap() {
   }
 }
 
-/** 确认下单 F7 → 跳转支付页（金额由后端计算，前端不传） */
+/** 确认下单 F7 → 跳转支付页（金额由后端计算，前端不传；支付页自行拉取订单详情） */
 async function submitOrder() {
   submitting.value = true
   try {
@@ -155,24 +156,7 @@ async function submitOrder() {
       scheduleId: Number(scheduleId),
       seats: selected.value.map((s) => ({ row: s.row, col: s.col }))
     })
-    const { orderId, orderNo, totalPrice: amount, expireTime } = res.data
-    // 支付页明细数据（本批无"我的订单/订单详情"接口，经 sessionStorage 传递，刷新可恢复）
-    sessionStorage.setItem(
-      `cinema:pay:${orderId}`,
-      JSON.stringify({
-        orderId,
-        orderNo,
-        totalPrice: amount,
-        expireTime,
-        seats: selected.value,
-        title: info.title,
-        date: info.date,
-        time: info.time,
-        hall: seatMap.value?.hallName || info.hall,
-        movieId: info.movieId
-      })
-    )
-    router.push(`/pay/${orderId}`)
+    router.push(`/pay/${res.data.orderId}`)
   } catch {
     // 409 等错误由响应拦截器统一提示；座位状态可能已变化，刷新座位图
     selected.value = []

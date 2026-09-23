@@ -56,3 +56,12 @@ export function adminUpdateSchedule(data) {
 export function adminDeleteSchedule(id) {
   return request.delete(`/admin/schedules/${id}`)
 }
+
+// A5 订单管理
+export function adminGetOrders(params) {
+  return request.get('/admin/orders', { params })
+}
+
+export function adminRefundOrder(id) {
+  return request.post(`/admin/orders/${id}/refund`)
+}

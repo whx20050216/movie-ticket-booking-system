@@ -1,8 +1,12 @@
 package com.example.cinema.service;
 
+import com.example.cinema.common.PageResult;
+import com.example.cinema.dto.AdminOrderView;
 import com.example.cinema.dto.OrderCreateRequest;
 import com.example.cinema.dto.OrderCreateResult;
 import com.example.cinema.dto.OrderPayView;
+import com.example.cinema.dto.OrderView;
+import com.example.cinema.entity.User;
 
 /**
  * 订单模块（DOC-003 §3.4 / §4.1 / §4.2 / §4.3 / §4.4，需登录）。
@@ -26,4 +30,19 @@ public interface OrderService {
      * @return 本轮关单并释放座位的订单数
      */
     int expireOverdueOrders();
+
+    /** F10 我的订单：分页 + status 筛选；联表 movie/hall/order_item，批量查询禁止 N+1 */
+    PageResult<OrderView> list(Long userId, int page, int size, String status);
+
+    /** 订单详情：仅本人或 ADMIN 可看（403/404 提示） */
+    OrderView detail(User currentUser, Long orderId);
+
+    /** F11 退票（DOC-003 §4.4）：归属校验 + PAID + 距开场 ≥ 2 小时；条件 UPDATE + 座位 SOLD→AVAILABLE（行数校验）同事务 */
+    void refund(Long userId, Long orderId);
+
+    /** A5 后台订单查询：orderNo 精确 / username 模糊 / status 组合筛选，分页 */
+    PageResult<AdminOrderView> adminList(int page, int size, String orderNo, String username, String status);
+
+    /** A5 管理员强制退票：跳过归属与时限校验（SQL 不带 user_id），operator 记录当前管理员用户名 */
+    void adminRefund(Long orderId, String operator);
 }

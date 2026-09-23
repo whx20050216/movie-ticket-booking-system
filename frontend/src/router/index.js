@@ -35,6 +35,12 @@ const routes = [
     component: () => import('../views/user/Pay.vue')
   },
   {
+    path: '/orders',
+    name: 'orders',
+    meta: { requiresAuth: true },
+    component: () => import('../views/user/MyOrders.vue')
+  },
+  {
     path: '/admin',
     name: 'admin',
     component: () => import('../views/admin/AdminLayout.vue'),
@@ -43,7 +49,8 @@ const routes = [
     children: [
       { path: 'movies', component: () => import('../views/admin/AdminMovies.vue') },
       { path: 'halls', component: () => import('../views/admin/AdminHalls.vue') },
-      { path: 'schedules', component: () => import('../views/admin/AdminSchedules.vue') }
+      { path: 'schedules', component: () => import('../views/admin/AdminSchedules.vue') },
+      { path: 'orders', component: () => import('../views/admin/AdminOrders.vue') }
     ]
   },
   {

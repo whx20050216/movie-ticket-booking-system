@@ -3,19 +3,30 @@ package com.example.cinema.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.cinema.common.BizException;
+import com.example.cinema.common.PageResult;
+import com.example.cinema.dto.AdminOrderView;
 import com.example.cinema.dto.OrderCreateRequest;
 import com.example.cinema.dto.OrderCreateResult;
 import com.example.cinema.dto.OrderPayView;
+import com.example.cinema.dto.OrderView;
 import com.example.cinema.dto.SeatCoord;
+import com.example.cinema.dto.SeatPriceView;
+import com.example.cinema.entity.Hall;
+import com.example.cinema.entity.Movie;
 import com.example.cinema.entity.Order;
 import com.example.cinema.entity.OrderItem;
 import com.example.cinema.entity.Schedule;
 import com.example.cinema.entity.ScheduleSeat;
+import com.example.cinema.entity.User;
+import com.example.cinema.mapper.HallMapper;
+import com.example.cinema.mapper.MovieMapper;
 import com.example.cinema.mapper.OrderItemMapper;
 import com.example.cinema.mapper.OrderMapper;
 import com.example.cinema.mapper.ScheduleMapper;
 import com.example.cinema.mapper.ScheduleSeatMapper;
+import com.example.cinema.mapper.UserMapper;
 import com.example.cinema.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,14 +34,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -44,6 +58,9 @@ public class OrderServiceImpl implements OrderService {
     private final OrderItemMapper orderItemMapper;
     private final ScheduleMapper scheduleMapper;
     private final ScheduleSeatMapper scheduleSeatMapper;
+    private final MovieMapper movieMapper;
+    private final HallMapper hallMapper;
+    private final UserMapper userMapper;
     private final TransactionTemplate transactionTemplate;
 
     // ------------------------------------------------------------------
@@ -240,6 +257,155 @@ public class OrderServiceImpl implements OrderService {
     }
 
     // ------------------------------------------------------------------
+    // F10 我的订单 / 订单详情（DOC-003 §3.4）
+    // ------------------------------------------------------------------
+
+    @Override
+    public PageResult<OrderView> list(Long userId, int page, int size, String status) {
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .eq(Order::getUserId, userId)
+                .eq(status != null && !status.isBlank(), Order::getStatus, status)
+                .orderByDesc(Order::getId);
+        Page<Order> mpPage = orderMapper.selectPage(new Page<>(page, size), wrapper);
+        return toPageResult(mpPage);
+    }
+
+    @Override
+    public OrderView detail(User currentUser, Long orderId) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null) {
+            throw BizException.of(404, "订单不存在");
+        }
+        boolean owner = order.getUserId().equals(currentUser.getId());
+        boolean admin = "ADMIN".equals(currentUser.getRole());
+        if (!owner && !admin) {
+            throw BizException.of(403, "无权查看该订单");
+        }
+        return toView(order);
+    }
+
+    // ------------------------------------------------------------------
+    // F11 退票（DOC-003 §4.4：条件 UPDATE + 座位影响行数校验 + 同事务）
+    // ------------------------------------------------------------------
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void refund(Long userId, Long orderId) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null) {
+            throw BizException.of(404, "订单不存在");
+        }
+        if (!order.getUserId().equals(userId)) {
+            throw BizException.of(409, "无权操作该订单");
+        }
+        if (!"PAID".equals(order.getStatus())) {
+            throw BizException.of(409, "仅已出票订单可退票");
+        }
+        // 时限校验：开场时间 = show_date + start_time 组合的 LocalDateTime，距其 ≥ 2 小时
+        Schedule schedule = scheduleMapper.selectById(order.getScheduleId());
+        LocalDateTime showTime = schedule.getShowDate().atTime(schedule.getStartTime());
+        if (Duration.between(LocalDateTime.now(), showTime).toMinutes() < 120) {
+            throw BizException.of(409, "距开场不足 2 小时，不可退票");
+        }
+
+        // 条件 UPDATE（带 user_id 防越权）：影响行数=1 才释放座位
+        int rows = orderMapper.update(null, new UpdateWrapper<Order>()
+                .eq("id", orderId)
+                .eq("user_id", userId)
+                .eq("status", "PAID")
+                .set("status", "REFUNDED"));
+        if (rows != 1) {
+            throw BizException.of(409, "订单状态已变化，请刷新后重试");
+        }
+        releaseSoldSeats(order.getScheduleId(), orderId);
+    }
+
+    // ------------------------------------------------------------------
+    // A5 后台订单查询与强制退票（DOC-003 §3.6）
+    // ------------------------------------------------------------------
+
+    @Override
+    public PageResult<AdminOrderView> adminList(int page, int size, String orderNo, String username, String status) {
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .eq(orderNo != null && !orderNo.isBlank(), Order::getOrderNo, orderNo)
+                .eq(status != null && !status.isBlank(), Order::getStatus, status)
+                .orderByDesc(Order::getId);
+        // username 模糊 like %x% → 先查 user id 集合（无匹配直接返回空页）
+        if (username != null && !username.isBlank()) {
+            List<Long> userIds = userMapper.selectList(new LambdaQueryWrapper<User>()
+                            .like(User::getUsername, username))
+                    .stream().map(User::getId).collect(Collectors.toList());
+            if (userIds.isEmpty()) {
+                PageResult<AdminOrderView> empty = new PageResult<>();
+                empty.setRecords(List.of());
+                empty.setTotal(0);
+                empty.setPage(page);
+                empty.setSize(size);
+                return empty;
+            }
+            wrapper.in(Order::getUserId, userIds);
+        }
+        Page<Order> mpPage = orderMapper.selectPage(new Page<>(page, size), wrapper);
+
+        PageResult<AdminOrderView> result = new PageResult<>();
+        result.setPage(mpPage.getCurrent());
+        result.setSize(mpPage.getSize());
+        result.setTotal(mpPage.getTotal());
+        List<Order> records = mpPage.getRecords();
+        if (records.isEmpty()) {
+            result.setRecords(List.of());
+            return result;
+        }
+        // 批量查询（禁止 N+1）：用户/排期/影片/影厅
+        Map<Long, User> userMap = batchMap(userMapper, records.stream().map(Order::getUserId).distinct().collect(Collectors.toList()));
+        Map<Long, Schedule> scheduleMap = batchMap(scheduleMapper,
+                records.stream().map(Order::getScheduleId).distinct().collect(Collectors.toList()));
+        Map<Long, Movie> movieMap = batchMap(movieMapper, scheduleMap.values().stream().map(Schedule::getMovieId).distinct().collect(Collectors.toList()));
+        Map<Long, Hall> hallMap = batchMap(hallMapper, scheduleMap.values().stream().map(Schedule::getHallId).distinct().collect(Collectors.toList()));
+
+        result.setRecords(records.stream().map(o -> {
+            AdminOrderView view = new AdminOrderView();
+            view.setId(o.getId());
+            view.setOrderNo(o.getOrderNo());
+            User buyer = userMap.get(o.getUserId());
+            view.setUsername(buyer != null ? buyer.getUsername() : "未知用户");
+            Schedule schedule = scheduleMap.get(o.getScheduleId());
+            Movie movie = schedule != null ? movieMap.get(schedule.getMovieId()) : null;
+            Hall hall = schedule != null ? hallMap.get(schedule.getHallId()) : null;
+            view.setMovieTitle(movie != null ? movie.getTitle() : "未知影片");
+            view.setHallName(hall != null ? hall.getName() : "未知影厅");
+            view.setTotalPrice(o.getTotalPrice());
+            view.setStatus(o.getStatus());
+            view.setOperator(o.getOperator());
+            view.setCreateTime(o.getCreateTime());
+            return view;
+        }).collect(Collectors.toList()));
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void adminRefund(Long orderId, String operator) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null) {
+            throw BizException.of(404, "订单不存在");
+        }
+        if (!"PAID".equals(order.getStatus())) {
+            throw BizException.of(409, "仅已出票订单可退票");
+        }
+        // 跳过归属与时限校验（SQL 不带 user_id），operator 记录操作人
+        int rows = orderMapper.update(null, new UpdateWrapper<Order>()
+                .eq("id", orderId)
+                .eq("status", "PAID")
+                .set("status", "REFUNDED")
+                .set("operator", operator));
+        if (rows != 1) {
+            throw BizException.of(409, "订单状态已变化，请刷新后重试");
+        }
+        releaseSoldSeats(order.getScheduleId(), orderId);
+    }
+
+    // ------------------------------------------------------------------
     // 私有辅助
     // ------------------------------------------------------------------
 
@@ -298,6 +464,122 @@ public class OrderServiceImpl implements OrderService {
     private List<OrderItem> listItems(Long orderId) {
         return orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+    }
+
+    /** 把订单分页批量联表（schedule/movie/hall/order_item）转为 OrderView 分页，禁止 N+1 */
+    private PageResult<OrderView> toPageResult(Page<Order> mpPage) {
+        PageResult<OrderView> result = new PageResult<>();
+        result.setPage(mpPage.getCurrent());
+        result.setSize(mpPage.getSize());
+        result.setTotal(mpPage.getTotal());
+        List<Order> records = mpPage.getRecords();
+        if (records.isEmpty()) {
+            result.setRecords(List.of());
+            return result;
+        }
+        Map<Long, Schedule> scheduleMap = batchMap(scheduleMapper,
+                records.stream().map(Order::getScheduleId).distinct().collect(Collectors.toList()));
+        Map<Long, Movie> movieMap = batchMap(movieMapper, scheduleMap.values().stream().map(Schedule::getMovieId).distinct().collect(Collectors.toList()));
+        Map<Long, Hall> hallMap = batchMap(hallMapper, scheduleMap.values().stream().map(Schedule::getHallId).distinct().collect(Collectors.toList()));
+        Map<Long, List<OrderItem>> itemMap = batchItems(records.stream().map(Order::getId).collect(Collectors.toList()));
+
+        result.setRecords(records.stream()
+                .map(o -> toView(o, scheduleMap, movieMap, hallMap, itemMap))
+                .collect(Collectors.toList()));
+        return result;
+    }
+
+    /** 单订单详情视图 */
+    private OrderView toView(Order order) {
+        Map<Long, Schedule> scheduleMap = batchMap(scheduleMapper, List.of(order.getScheduleId()));
+        Map<Long, Movie> movieMap = batchMap(movieMapper,
+                scheduleMap.values().stream().map(Schedule::getMovieId).distinct().collect(Collectors.toList()));
+        Map<Long, Hall> hallMap = batchMap(hallMapper,
+                scheduleMap.values().stream().map(Schedule::getHallId).distinct().collect(Collectors.toList()));
+        Map<Long, List<OrderItem>> itemMap = batchItems(List.of(order.getId()));
+        return toView(order, scheduleMap, movieMap, hallMap, itemMap);
+    }
+
+    private OrderView toView(Order order, Map<Long, Schedule> scheduleMap, Map<Long, Movie> movieMap,
+                             Map<Long, Hall> hallMap, Map<Long, List<OrderItem>> itemMap) {
+        Schedule schedule = scheduleMap.get(order.getScheduleId());
+        Movie movie = schedule != null ? movieMap.get(schedule.getMovieId()) : null;
+        Hall hall = schedule != null ? hallMap.get(schedule.getHallId()) : null;
+
+        OrderView view = new OrderView();
+        view.setId(order.getId());
+        view.setOrderNo(order.getOrderNo());
+        view.setMovieTitle(movie != null ? movie.getTitle() : "未知影片");
+        view.setHallName(hall != null ? hall.getName() : "未知影厅");
+        if (schedule != null) {
+            view.setShowDate(schedule.getShowDate().toString());
+            view.setStartTime(schedule.getStartTime().toString());
+        }
+        view.setSeats(itemMap.getOrDefault(order.getId(), List.of()).stream().map(i -> {
+            SeatPriceView seat = new SeatPriceView();
+            seat.setRow(i.getRowNo());
+            seat.setCol(i.getColNo());
+            seat.setPrice(i.getPrice());
+            return seat;
+        }).collect(Collectors.toList()));
+        view.setTotalPrice(order.getTotalPrice());
+        view.setStatus(order.getStatus());
+        view.setExpireTime(order.getExpireTime());
+        view.setCreateTime(order.getCreateTime());
+        return view;
+    }
+
+    /** 退票释放座位：SOLD→AVAILABLE 且清空 lock_expire_time；影响行数必须等于座位数，否则回滚 */
+    private void releaseSoldSeats(Long scheduleId, Long orderId) {
+        List<OrderItem> items = listItems(orderId);
+        int seatRows = 0;
+        for (OrderItem item : items) {
+            seatRows += scheduleSeatMapper.update(null, new UpdateWrapper<ScheduleSeat>()
+                    .eq("schedule_id", scheduleId)
+                    .eq("row_no", item.getRowNo())
+                    .eq("col_no", item.getColNo())
+                    .eq("status", "SOLD")
+                    .set("status", "AVAILABLE")
+                    .setSql("lock_expire_time = NULL"));
+        }
+        if (seatRows != items.size()) {
+            throw BizException.of(409, "座位状态异常，退票失败"); // 抛异常回滚，杜绝订单 REFUNDED 但座位未释放的脏数据
+        }
+    }
+
+    /** 批量主键查询转 Map */
+    private <T> Map<Long, T> batchMap(com.baomidou.mybatisplus.core.mapper.BaseMapper<T> mapper, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return mapper.selectBatchIds(ids).stream().collect(Collectors.toMap(this::keyOf, Function.identity()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> Long keyOf(T entity) {
+        if (entity instanceof Schedule) {
+            return ((Schedule) entity).getId();
+        }
+        if (entity instanceof Movie) {
+            return ((Movie) entity).getId();
+        }
+        if (entity instanceof Hall) {
+            return ((Hall) entity).getId();
+        }
+        if (entity instanceof User) {
+            return ((User) entity).getId();
+        }
+        throw new IllegalArgumentException("unsupported entity: " + entity.getClass());
+    }
+
+    /** 批量查订单明细并按 order_id 分组（避免 N+1） */
+    private Map<Long, List<OrderItem>> batchItems(List<Long> orderIds) {
+        if (orderIds.isEmpty()) {
+            return Map.of();
+        }
+        return orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                        .in(OrderItem::getOrderId, orderIds)).stream()
+                .collect(Collectors.groupingBy(OrderItem::getOrderId));
     }
 
     /** 订单号：时间戳（毫秒）+ 4 位随机数，VARCHAR(32) 内 */

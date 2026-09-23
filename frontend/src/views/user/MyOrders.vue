@@ -1,0 +1,305 @@
+<template>
+  <div class="orders-page">
+    <header class="topbar">
+      <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
+      <div class="user-area">
+        <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+        <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
+      </div>
+    </header>
+
+    <main v-loading="loading" class="main">
+      <h2 class="page-title">我的订单</h2>
+
+      <el-tabs v-model="activeStatus" class="status-tabs" @tab-change="handleTabChange">
+        <el-tab-pane label="全部" name="" />
+        <el-tab-pane label="待支付" name="PENDING" />
+        <el-tab-pane label="已出票" name="PAID" />
+        <el-tab-pane label="已取消" name="CANCELLED" />
+        <el-tab-pane label="已退票" name="REFUNDED" />
+      </el-tabs>
+
+      <template v-if="orders.length">
+        <div v-for="order in orders" :key="order.id" class="order-card">
+          <div class="order-main">
+            <div class="line1">
+              <span class="movie">{{ order.movieTitle }}</span>
+              <el-tag :type="statusType(order.status)" size="small">{{ statusText(order.status) }}</el-tag>
+            </div>
+            <div class="line2">
+              场次：{{ order.showDate }} {{ order.startTime }} · {{ order.hallName }}
+            </div>
+            <div class="line2">
+              座位：
+              <el-tag v-for="s in order.seats" :key="`${s.row}-${s.col}`" size="small" effect="plain">
+                {{ s.row }}排{{ s.col }}座
+              </el-tag>
+            </div>
+            <div class="line3">订单号：{{ order.orderNo }} · 下单时间：{{ formatTime(order.createTime) }}</div>
+          </div>
+
+          <div class="order-side">
+            <div class="total">¥{{ Number(order.totalPrice).toFixed(2) }}</div>
+
+            <!-- 待支付：倒计时 + 去支付 + 取消 -->
+            <template v-if="order.status === 'PENDING'">
+              <div class="countdown" :class="{ expired: isExpired(order) }">
+                支付剩余 {{ countdownText(order) }}
+              </div>
+              <el-button type="primary" size="small" :disabled="isExpired(order)" @click="goPay(order)">
+                去支付
+              </el-button>
+              <el-button size="small" @click="handleCancel(order)">取消</el-button>
+            </template>
+
+            <!-- 已出票：距开场 ≥2 小时可退票 -->
+            <template v-else-if="order.status === 'PAID'">
+              <el-tooltip :disabled="refundable(order)" content="距开场不足 2 小时，不可退票">
+                <span>
+                  <el-button
+                    size="small"
+                    type="danger"
+                    plain
+                    :disabled="!refundable(order)"
+                    @click="handleRefund(order)"
+                  >退票</el-button>
+                </span>
+              </el-tooltip>
+              <div v-if="!refundable(order)" class="reason">距开场不足 2 小时，不可退票</div>
+            </template>
+          </div>
+        </div>
+
+        <div class="pager">
+          <el-pagination
+            v-model:current-page="page"
+            :page-size="size"
+            :total="total"
+            layout="total, prev, pager, next"
+            background
+            @current-change="loadOrders"
+          />
+        </div>
+      </template>
+      <el-empty v-else-if="!loading" description="暂无相关订单" />
+    </main>
+  </div>
+</template>
+
+<script setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getOrders, cancelOrder, refundOrder } from '../../api/order'
+import { useUserStore } from '../../stores/user'
+
+const router = useRouter()
+const route = useRoute()
+const userStore = useUserStore()
+
+const activeStatus = ref('')
+const orders = ref([])
+const page = ref(1)
+const size = 10
+const total = ref(0)
+const loading = ref(false)
+
+/** 每秒刷新一次"当前时刻"，驱动倒计时与超时置灰 */
+const now = ref(Date.now())
+const timer = setInterval(() => {
+  now.value = Date.now()
+}, 1000)
+
+const STATUS_TEXT = { PENDING: '待支付', PAID: '已出票', CANCELLED: '已取消', REFUNDED: '已退票' }
+const STATUS_TYPE = { PENDING: 'warning', PAID: 'success', CANCELLED: 'info', REFUNDED: 'danger' }
+function statusText(s) { return STATUS_TEXT[s] || s }
+function statusType(s) { return STATUS_TYPE[s] || 'info' }
+
+function isExpired(order) {
+  return new Date(order.expireTime).getTime() <= now.value
+}
+
+function countdownText(order) {
+  const remain = Math.max(0, Math.floor((new Date(order.expireTime).getTime() - now.value) / 1000))
+  const m = Math.floor(remain / 60)
+  const s = remain % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+/** 距开场 ≥2 小时才可退票（DOC-003 §4.4，前端置灰兜底，后端强校验） */
+function refundable(order) {
+  return new Date(`${order.showDate}T${order.startTime}:00`).getTime() - now.value >= 2 * 3600 * 1000
+}
+
+function formatTime(t) {
+  return t ? t.replace('T', ' ').slice(0, 19) : ''
+}
+
+async function loadOrders() {
+  loading.value = true
+  try {
+    const res = await getOrders({ page: page.value, size, status: activeStatus.value || undefined })
+    orders.value = res.data.records
+    total.value = res.data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleTabChange() {
+  page.value = 1
+  loadOrders()
+}
+
+function goPay(order) {
+  router.push(`/pay/${order.id}`)
+}
+
+async function handleCancel(order) {
+  try {
+    await ElMessageBox.confirm('取消后座位将被释放，确定取消该订单吗？', '取消订单', {
+      type: 'warning',
+      confirmButtonText: '确定取消',
+      cancelButtonText: '再想想'
+    })
+  } catch {
+    return
+  }
+  try {
+    await cancelOrder(order.id)
+    ElMessage.success('订单已取消，座位已释放')
+    loadOrders()
+  } catch {
+    loadOrders()
+  }
+}
+
+async function handleRefund(order) {
+  try {
+    await ElMessageBox.confirm('退票后座位将被释放且不可恢复，确定退票吗？', '退票', {
+      type: 'warning',
+      confirmButtonText: '确定退票',
+      cancelButtonText: '再想想'
+    })
+  } catch {
+    return
+  }
+  try {
+    await refundOrder(order.id)
+    ElMessage.success('退票成功')
+    loadOrders()
+  } catch {
+    loadOrders()
+  }
+}
+
+function handleLogout() {
+  userStore.logout()
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+onMounted(loadOrders)
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<style scoped>
+.topbar {
+  display: flex;
+  align-items: center;
+  padding: 12px 32px;
+  background: #1f2d3d;
+  color: #fff;
+}
+.brand {
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.user-area {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.username {
+  color: #ffd04b;
+}
+.main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px;
+  min-height: 400px;
+}
+.page-title {
+  margin: 0 0 8px;
+}
+.status-tabs {
+  margin-bottom: 8px;
+}
+.order-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
+}
+.order-main {
+  min-width: 0;
+}
+.line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.movie {
+  font-size: 16px;
+  font-weight: 600;
+}
+.line2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: #606266;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.line3 {
+  color: #909399;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.order-side {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.total {
+  font-size: 18px;
+  font-weight: 600;
+  color: #f56c6c;
+}
+.countdown {
+  color: #e6a23c;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.countdown.expired {
+  color: #909399;
+}
+.reason {
+  color: #c0c4cc;
+  font-size: 12px;
+}
+.pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+</style>
