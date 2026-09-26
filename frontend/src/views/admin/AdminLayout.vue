@@ -2,8 +2,8 @@
   <el-container class="admin-layout">
     <el-aside width="200px" class="aside">
       <div class="logo">🎬 影院后台</div>
-      <el-menu :default-active="route.path" router background-color="#1f2d3d" text-color="#c0c4cc"
-               active-text-color="#ffd04b">
+      <el-menu :default-active="route.path" router background-color="#14161F" text-color="#9CA0AE"
+               active-text-color="#E63946">
         <el-menu-item index="/admin/movies">电影管理</el-menu-item>
         <el-menu-item index="/admin/halls">影厅管理</el-menu-item>
         <el-menu-item index="/admin/schedules">排期管理</el-menu-item>
@@ -47,7 +47,7 @@ function handleLogout() {
   min-height: 100vh;
 }
 .aside {
-  background: #1f2d3d;
+  background: #14161F;
 }
 .logo {
   color: #fff;
@@ -76,10 +76,10 @@ function handleLogout() {
   gap: 8px;
 }
 .username {
-  color: #f56c6c;
+  color: var(--primary);
   font-weight: 600;
 }
 .main {
-  background: #f5f7fa;
+  background: var(--bg-page);
 }
 </style>

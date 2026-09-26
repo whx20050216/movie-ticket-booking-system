@@ -246,15 +246,16 @@ onBeforeUnmount(() => clearInterval(timer))
   align-items: center;
   gap: 8px;
   padding: 12px 32px;
-  background: #1f2d3d;
-  color: #fff;
-}
-.back-btn {
-  color: #c0c4cc;
+  background: linear-gradient(135deg, rgba(20, 22, 31, .94), rgba(29, 32, 41, .90));
+  backdrop-filter: blur(12px);
+  color: #F2F3F5;
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 .brand {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 .user-area {
@@ -264,7 +265,7 @@ onBeforeUnmount(() => clearInterval(timer))
   gap: 8px;
 }
 .username {
-  color: #ffd04b;
+  color: #FFB703;
 }
 .main {
   max-width: 640px;
@@ -279,7 +280,10 @@ onBeforeUnmount(() => clearInterval(timer))
   display: none;
 }
 .order-card {
-  padding: 8px 16px;
+  padding: 12px 24px 20px;
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-card);
+  border: none;
 }
 .title {
   margin: 8px 0 20px;
@@ -289,12 +293,13 @@ onBeforeUnmount(() => clearInterval(timer))
   display: flex;
   gap: 16px;
   padding: 10px 0;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed #EBEEF5;
 }
 .label {
   width: 96px;
   flex-shrink: 0;
-  color: #909399;
+  color: var(--text-2);
+  font-size: 14px;
 }
 .seats {
   display: flex;
@@ -302,12 +307,12 @@ onBeforeUnmount(() => clearInterval(timer))
   flex-wrap: wrap;
 }
 .price {
-  color: #f56c6c;
+  color: var(--primary);
   font-size: 20px;
   font-weight: 600;
 }
 .countdown {
-  color: #e6a23c;
+  color: #E6A23C;
   font-size: 20px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -324,7 +329,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .tip {
   margin: 16px 0 8px;
   text-align: center;
-  color: #c0c4cc;
+  color: #C0C4CC;
   font-size: 12px;
 }
 </style>

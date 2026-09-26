@@ -1,15 +1,16 @@
 <template>
-  <!-- 404 提示：电影不存在或已下架（DOC-003 §3.2） -->
-  <div v-if="notFound" class="detail-page">
-    <el-result icon="warning" title="404" sub-title="电影不存在或已下架">
+  <!-- 单根节点：App.vue 的 <transition mode="out-in"> 要求路由组件只有一个根元素，
+       多根（fragment）会导致离开过渡不完成而白屏 -->
+  <div class="detail-page">
+    <!-- 404 提示：电影不存在或已下架（DOC-003 §3.2） -->
+    <el-result v-if="notFound" icon="warning" title="404" sub-title="电影不存在或已下架">
       <template #extra>
         <el-button type="primary" @click="router.push('/')">返回首页</el-button>
       </template>
     </el-result>
-  </div>
 
-  <div v-else class="detail-page">
-    <header class="topbar">
+    <template v-else>
+      <header class="topbar">
       <!-- 返回导航（DOC-003 v1.3.6 §5：详情页 → 首页） -->
       <el-button size="small" class="back-btn" @click="router.push('/')">← 返回</el-button>
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
@@ -98,6 +99,7 @@
         </el-table>
       </template>
     </main>
+    </template>
   </div>
 </template>
 
@@ -224,15 +226,16 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 12px 32px;
-  background: #1f2d3d;
-  color: #fff;
-}
-.back-btn {
-  color: #c0c4cc;
+  background: linear-gradient(135deg, rgba(20, 22, 31, .94), rgba(29, 32, 41, .90));
+  backdrop-filter: blur(12px);
+  color: #F2F3F5;
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 .brand {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 .user-area {
@@ -242,7 +245,7 @@ onMounted(() => {
   gap: 8px;
 }
 .username {
-  color: #ffd04b;
+  color: #FFB703;
 }
 .main {
   max-width: 1000px;
@@ -252,15 +255,19 @@ onMounted(() => {
 }
 .info-block {
   display: flex;
-  gap: 24px;
+  gap: 28px;
+  background: #fff;
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-card);
+  padding: 28px;
 }
 .poster-wrap {
   width: 220px;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-m);
   overflow: hidden;
-  aspect-ratio: 5 / 7;
-  background: #e4e7ed;
+  aspect-ratio: 3 / 4;
+  background: #E4E7ED;
 }
 .poster {
   width: 100%;
@@ -278,23 +285,23 @@ onMounted(() => {
   margin: 0 0 12px;
 }
 .score {
-  color: #ffb400;
+  color: #FFB703;
   font-size: 18px;
   margin-left: 8px;
 }
 .meta {
   margin: 6px 0;
-  color: #606266;
+  color: var(--text-2);
+  font-size: 14px;
 }
 .synopsis {
   margin-top: 16px;
-  color: #303133;
+  color: var(--text-1);
   line-height: 1.7;
+  font-size: 14px;
 }
 .section-title {
-  margin: 32px 0 16px;
-  border-left: 4px solid #f56c6c;
-  padding-left: 8px;
+  margin: 36px 0 18px;
 }
 .schedule-filter {
   display: flex;
@@ -303,5 +310,9 @@ onMounted(() => {
 }
 .schedule-table {
   width: 100%;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  --el-table-header-bg-color: #F0F1F4;
 }
 </style>

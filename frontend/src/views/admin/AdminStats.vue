@@ -99,7 +99,7 @@ function renderCharts() {
       name: '销售额',
       type: 'bar',
       data: byMovie.value.map((x) => Number(x.amount)),
-      itemStyle: { color: '#409eff' }
+      itemStyle: { color: '#E63946' }
     }]
   }, true)
 
@@ -114,8 +114,8 @@ function renderCharts() {
       { type: 'value', name: '出票数' }
     ],
     series: [
-      { name: '销售额', type: 'line', smooth: true, data: byDate.value.map((x) => Number(x.amount)), itemStyle: { color: '#409eff' } },
-      { name: '出票数', type: 'line', smooth: true, yAxisIndex: 1, data: byDate.value.map((x) => x.ticketCount), itemStyle: { color: '#f56c6c' } }
+      { name: '销售额', type: 'line', smooth: true, data: byDate.value.map((x) => Number(x.amount)), itemStyle: { color: '#E63946' } },
+      { name: '出票数', type: 'line', smooth: true, yAxisIndex: 1, data: byDate.value.map((x) => x.ticketCount), itemStyle: { color: '#FFB703' } }
     ]
   }, true)
 }
@@ -155,8 +155,6 @@ onBeforeUnmount(() => {
 }
 .section-title {
   margin: 20px 0 8px;
-  border-left: 4px solid #409eff;
-  padding-left: 8px;
 }
 .chart {
   width: 100%;

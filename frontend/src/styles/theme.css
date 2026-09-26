@@ -1,0 +1,120 @@
+/* ============================================================
+   全局设计令牌与 Element Plus 换肤（任务卡08，参照 UI设计预览-影院氛围.html）
+   只改表现层：CSS 变量换肤，禁止逐组件硬编码颜色
+   ============================================================ */
+
+:root {
+  /* 设计令牌 */
+  --primary: #E63946;
+  --primary-dark: #C1121F;
+  --primary-soft: rgba(230, 57, 70, .12);
+  --bg-dark: #14161F;
+  --bg-dark-2: #1D2029;
+  --bg-page: #F6F7F9;
+  --text-1: #1A1C23;
+  --text-2: #5A5E6B;
+  --text-inverse: #F2F3F5;
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --shadow-card: 0 2px 8px rgba(20, 22, 31, .06), 0 8px 24px rgba(20, 22, 31, .08);
+  --shadow-card-hover: 0 8px 16px rgba(20, 22, 31, .10), 0 20px 48px rgba(230, 57, 70, .16);
+  --hero-gradient: linear-gradient(120deg, #1D2029 0%, #3A1520 55%, #6B1622 100%);
+  --seat-stage-gradient: radial-gradient(ellipse at 50% -20%, #2A2E3B 0%, #14161F 60%);
+
+  /* Element Plus 主色全套派生色 */
+  --el-color-primary: #E63946;
+  --el-color-primary-light-3: #ED747D;
+  --el-color-primary-light-5: #F29CA2;
+  --el-color-primary-light-7: #F8C4C8;
+  --el-color-primary-light-8: #FAD7D7;
+  --el-color-primary-light-9: #FDEBEB;
+  --el-color-primary-dark-2: #B82E38;
+
+  /* Element Plus 文字与圆角对齐令牌 */
+  --el-text-color-primary: #1A1C23;
+  --el-text-color-regular: #5A5E6B;
+  --el-border-radius-base: 8px;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-1);
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* 页面切换 200ms 淡入：用 CSS 动画实现（路由组件重建时自动播放一次），
+   不用 <transition mode="out-in">——其离开阶段可能不完成而挂起白屏 */
+@keyframes page-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+#app > * {
+  animation: page-fade-in .2s ease;
+}
+
+/* 全局字体层级（任务卡08 §2.1）：页面标题 20/700、卡片标题 15/600、正文 14、辅助 12 */
+h2, .page-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 链接统一主色 */
+a {
+  color: var(--el-color-primary);
+}
+
+/* 深色顶栏返回按钮（设计令牌适配：半透明底 + 白字 + 白边框，悬停微亮） */
+.el-button.back-btn {
+  background: rgba(255, 255, 255, .10);
+  border: 1px solid rgba(255, 255, 255, .35);
+  color: #F2F3F5;
+}
+.el-button.back-btn:hover {
+  background: rgba(255, 255, 255, .18);
+  border-color: rgba(255, 255, 255, .5);
+  color: #fff;
+}
+
+/* 区块标题：左侧主色竖条（前台各页复用 .section-title） */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.section-title::before {
+  content: '';
+  width: 4px;
+  height: 18px;
+  background: var(--primary);
+  border-radius: 2px;
+}
+
+/* ===== 后台轻度统一（§2.2）：不换布局，只统一主色/表格密度与圆角/标题 ===== */
+.el-table {
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  --el-table-header-bg-color: #F0F1F4;
+  --el-table-header-text-color: #1A1C23;
+  font-size: 13px;
+}
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+.el-card,
+.el-dialog {
+  border-radius: var(--radius-m);
+}

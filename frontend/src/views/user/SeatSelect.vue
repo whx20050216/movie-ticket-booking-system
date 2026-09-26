@@ -27,40 +27,43 @@
           </p>
         </div>
 
-        <!-- F13 智能推荐选座：1~6 人座按钮组，推荐仅预选不写库，可再手动调整 -->
-        <div class="recommend-bar">
-          <span class="rec-label">智能推荐</span>
-          <el-button
-            v-for="n in 6"
-            :key="n"
-            size="small"
-            :type="recCount === n ? 'primary' : 'default'"
-            :loading="recommending === n"
-            @click="recommend(n)"
-          >{{ n }}人座</el-button>
-        </div>
-
-        <div class="screen">银幕</div>
-
-        <div class="seat-area">
-          <div v-for="r in seatMap.rows" :key="r" class="seat-row">
-            <span class="row-no">{{ r }}</span>
+        <!-- 暗色影厅氛围（任务卡08 §2.1） -->
+        <div class="seat-stage">
+          <!-- F13 智能推荐选座：pill 按钮组，推荐仅预选不写库，可再手动调整；再点当前高亮按钮取消全部已选 -->
+          <div class="recommend-bar">
+            <span class="rec-label">智能推荐</span>
             <button
-              v-for="c in seatMap.cols"
-              :key="c"
-              class="seat"
-              :class="seatClass(r, c)"
-              :disabled="!isAvailable(r, c)"
-              @click="toggleSeat(r, c)"
-            >{{ c }}</button>
+              v-for="n in 6"
+              :key="n"
+              class="rec-btn"
+              :class="{ active: recCount === n }"
+              :disabled="recommending !== 0"
+              @click="recommend(n)"
+            >{{ n }}人座</button>
           </div>
-        </div>
 
-        <div class="legend">
-          <span><i class="dot available" /> 可选</span>
-          <span><i class="dot selected" /> 已选</span>
-          <span><i class="dot locked" /> 锁定</span>
-          <span><i class="dot sold" /> 已售</span>
+          <div class="screen">银 幕</div>
+
+          <div class="seat-area">
+            <div v-for="r in seatMap.rows" :key="r" class="seat-row">
+              <span class="row-no">{{ r }}</span>
+              <button
+                v-for="c in seatMap.cols"
+                :key="c"
+                class="seat"
+                :class="seatClass(r, c)"
+                :disabled="!isAvailable(r, c)"
+                @click="toggleSeat(r, c)"
+              >{{ c }}</button>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span><i class="dot available" /> 可选</span>
+            <span><i class="dot selected" /> 已选</span>
+            <span><i class="dot locked" /> 锁定</span>
+            <span><i class="dot sold" /> 已售</span>
+          </div>
         </div>
 
         <div class="bottom-bar">
@@ -154,8 +157,15 @@ function toggleSeat(r, c) {
   }
 }
 
-/** F13 智能推荐：清空当前已选并高亮推荐连座（可再手动调整后下单） */
+/** F13 智能推荐：清空当前已选并高亮推荐连座（可再手动调整后下单）。
+ *  交互（任务卡08 §2.3）：再点当前高亮按钮 = 取消全部已选并熄灭高亮；
+ *  点不同人数 = 重选；手动调整后再点原按钮 = 重新推荐。 */
 async function recommend(n) {
+  if (recCount.value === n) {
+    selected.value = []
+    recCount.value = 0
+    return
+  }
   recommending.value = n
   try {
     const res = await recommendSeats({ scheduleId: Number(scheduleId), count: n })
@@ -232,15 +242,13 @@ onMounted(loadSeatMap)
   align-items: center;
   gap: 8px;
   padding: 12px 32px;
-  background: #1f2d3d;
-  color: #fff;
-}
-.back-btn {
-  color: #c0c4cc;
+  background: linear-gradient(135deg, rgba(20, 22, 31, .94), rgba(29, 32, 41, .90));
+  backdrop-filter: blur(12px);
+  color: #F2F3F5;
 }
 .brand {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 .user-area {
@@ -250,7 +258,7 @@ onMounted(loadSeatMap)
   gap: 8px;
 }
 .username {
-  color: #ffd04b;
+  color: #FFB703;
 }
 .main {
   max-width: 900px;
@@ -266,34 +274,76 @@ onMounted(loadSeatMap)
 }
 .meta {
   margin: 0;
-  color: #606266;
+  color: var(--text-2);
+}
+
+/* 暗色影厅氛围（任务卡08 §2.1） */
+.seat-stage {
+  margin-top: 16px;
+  border-radius: var(--radius-l);
+  padding: 28px 24px 36px;
+  background: var(--seat-stage-gradient);
 }
 .recommend-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin: 16px 0 0;
+  gap: 10px;
+  margin-bottom: 26px;
 }
 .rec-label {
-  color: #606266;
+  color: rgba(255, 255, 255, .7);
+  font-size: 14px;
+}
+.rec-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .25);
+  color: rgba(255, 255, 255, .85);
+  border-radius: 18px;
+  padding: 6px 16px;
   font-size: 13px;
+  cursor: pointer;
+  transition: .2s;
+}
+.rec-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: #fff;
+}
+.rec-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(230, 57, 70, .5);
+}
+.rec-btn:disabled {
+  opacity: .5;
+  cursor: default;
 }
 .screen {
-  margin: 24px auto 32px;
-  width: 60%;
-  padding: 6px 0;
+  width: 70%;
+  margin: 0 auto 36px;
+  height: 34px;
+  position: relative;
   text-align: center;
-  color: #909399;
-  font-size: 14px;
+  color: rgba(255, 255, 255, .4);
+  font-size: 12px;
   letter-spacing: 8px;
-  border-radius: 0 0 50% 50% / 0 0 24px 24px;
-  background: linear-gradient(to bottom, #dcdfe6, #f5f7fa);
+}
+.screen::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 26px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04));
+  clip-path: polygon(6% 0, 94% 0, 100% 100%, 0% 100%);
+  border-radius: 4px;
 }
 .seat-area {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
 }
 .seat-row {
@@ -304,67 +354,73 @@ onMounted(loadSeatMap)
 .row-no {
   width: 24px;
   text-align: right;
-  color: #909399;
-  font-size: 13px;
+  color: rgba(255, 255, 255, .35);
+  font-size: 12px;
+  margin-right: 6px;
 }
 .seat {
-  width: 32px;
-  height: 30px;
-  border: 1px solid #409eff;
-  border-radius: 6px 6px 2px 2px;
-  background: #fff;
-  color: #409eff;
-  font-size: 12px;
+  width: 26px;
+  height: 24px;
+  border-radius: 6px 6px 3px 3px;
+  background: #2E3242;
+  border: 1px solid rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .55);
+  font-size: 11px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all .15s;
 }
 .seat.available:hover {
-  background: #ecf5ff;
+  background: #3A3F52;
 }
 .seat.selected {
-  background: #409eff;
+  background: var(--primary);
+  border-color: var(--primary);
   color: #fff;
+  box-shadow: 0 0 10px rgba(230, 57, 70, .6);
 }
 .seat.locked {
-  border-color: #e6a23c;
-  background: #fdf6ec;
-  color: #e6a23c;
+  background: #4A3A28;
+  border-color: #E6A23C;
+  color: #E6A23C;
   cursor: not-allowed;
 }
 .seat.sold {
-  border-color: #c0c4cc;
-  background: #dcdfe6;
-  color: #909399;
+  background: #1A1C25;
+  border-color: transparent;
+  color: rgba(255, 255, 255, .25);
   cursor: not-allowed;
+  background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(255, 255, 255, .05) 3px, rgba(255, 255, 255, .05) 5px);
 }
 .legend {
   display: flex;
   justify-content: center;
   gap: 24px;
-  margin: 24px 0;
-  color: #606266;
-  font-size: 13px;
+  margin-top: 28px;
+  color: rgba(255, 255, 255, .55);
+  font-size: 12px;
 }
 .dot {
   display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  margin-right: 4px;
-  vertical-align: -1px;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  margin-right: 6px;
+  vertical-align: -2px;
 }
-.dot.available { border: 1px solid #409eff; background: #fff; }
-.dot.selected { background: #409eff; }
-.dot.locked { background: #fdf6ec; border: 1px solid #e6a23c; }
-.dot.sold { background: #dcdfe6; }
+.dot.available { background: #2E3242; border: 1px solid rgba(255, 255, 255, .12); }
+.dot.selected { background: var(--primary); }
+.dot.locked { background: #4A3A28; border: 1px solid #E6A23C; }
+.dot.sold { background: #1A1C25; }
 .bottom-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 16px 24px;
-  background: #f5f7fa;
-  border-radius: 8px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-m);
+  margin-top: 20px;
   flex-wrap: wrap;
 }
 .chosen {
@@ -374,7 +430,7 @@ onMounted(loadSeatMap)
   align-items: center;
 }
 .hint {
-  color: #909399;
+  color: var(--text-2);
   font-size: 13px;
 }
 .action {
@@ -383,7 +439,7 @@ onMounted(loadSeatMap)
   gap: 16px;
 }
 .total b {
-  color: #f56c6c;
+  color: var(--primary);
   font-size: 20px;
 }
 </style>

@@ -1,8 +1,8 @@
 <template>
   <div class="home-page">
-    <!-- 顶部栏 -->
+    <!-- 顶部栏：深色渐变 + 毛玻璃 -->
     <header class="topbar">
-      <div class="brand" @click="goHome">🎬 电影院订票系统</div>
+      <div class="brand" @click="goHome">🎬 电影院订票<span class="brand-dot">系统</span></div>
       <div class="search-box">
         <el-input
           v-model="keyword"
@@ -19,17 +19,24 @@
       <div class="user-area">
         <template v-if="userStore.isLogin">
           <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
-          <el-button size="small" @click="router.push('/orders')">我的订单</el-button>
-          <el-button v-if="userStore.isAdmin" size="small" @click="router.push('/admin')">后台</el-button>
+          <el-button size="small" class="ghost-btn" @click="router.push('/orders')">我的订单</el-button>
+          <el-button v-if="userStore.isAdmin" size="small" class="ghost-btn" @click="router.push('/admin')">后台</el-button>
           <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
         </template>
-        <el-button v-else size="small" type="primary" @click="goLogin">登录 / 注册</el-button>
+        <el-button v-else size="small" type="primary" round @click="goLogin">登录 / 注册</el-button>
       </div>
     </header>
 
-    <!-- 正在热映 -->
     <main class="main">
-      <h3 class="section-title">正在热映</h3>
+      <!-- Hero 横幅 -->
+      <section class="hero">
+        <h1>今晚，看点好的</h1>
+        <p>热映大片 · 在线选座 · 一键购票</p>
+        <el-button type="primary" size="large" class="hero-btn" @click="scrollToHot">浏览热映影片</el-button>
+      </section>
+
+      <!-- 正在热映 -->
+      <h3 id="hot-section" class="section-title">正在热映</h3>
       <div v-loading="loading" class="movie-grid">
         <div v-for="movie in movies" :key="movie.id" class="movie-card" @click="goDetail(movie.id)">
           <div class="poster-wrap">
@@ -38,9 +45,13 @@
                 <div class="poster-fallback">暂无海报</div>
               </template>
             </el-image>
+            <div class="poster-shade" />
             <span v-if="movie.rating != null" class="rating">{{ movie.rating.toFixed(1) }}</span>
           </div>
-          <div class="movie-title">{{ movie.title }}</div>
+          <div class="movie-info">
+            <div class="movie-title">{{ movie.title }}</div>
+            <div class="movie-meta">{{ movie.genre || '剧情' }} · {{ movie.duration }}分钟</div>
+          </div>
         </div>
         <el-empty v-if="!loading && movies.length === 0" description="没有找到相关电影" class="empty" />
       </div>
@@ -49,7 +60,7 @@
           v-model:current-page="page"
           v-model:page-size="size"
           :total="total"
-          :page-sizes="[8, 12, 24]"
+          :page-sizes="[10, 15, 30]"
           layout="total, sizes, prev, pager, next"
           background
           @change="loadMovies"
@@ -62,7 +73,7 @@
         <el-card shadow="never" class="placeholder-card">
           <el-icon :size="32"><Lock /></el-icon>
           <p>登录后查看为你推荐的电影</p>
-          <el-button type="primary" size="small" @click="goLogin">登录 / 注册</el-button>
+          <el-button type="primary" size="small" round @click="goLogin">登录 / 注册</el-button>
         </el-card>
       </div>
       <template v-else>
@@ -74,9 +85,13 @@
                   <div class="poster-fallback">暂无海报</div>
                 </template>
               </el-image>
+              <div class="poster-shade" />
               <span v-if="movie.rating != null" class="rating">{{ movie.rating.toFixed(1) }}</span>
             </div>
-            <div class="movie-title">{{ movie.title }}</div>
+            <div class="movie-info">
+              <div class="movie-title">{{ movie.title }}</div>
+              <div class="movie-meta">{{ movie.genre || '剧情' }} · {{ movie.duration }}分钟</div>
+            </div>
           </div>
           <el-empty v-if="!recoLoading && recommends.length === 0" description="暂无推荐，多买几张票试试~" class="empty" />
         </div>
@@ -101,7 +116,7 @@ const keyword = ref('')
 const movies = ref([])
 const total = ref(0)
 const page = ref(1)
-const size = ref(12)
+const size = ref(10)
 const loading = ref(false)
 const recoLoading = ref(false)
 const recommends = ref([])
@@ -146,6 +161,10 @@ function goHome() {
   loadMovies()
 }
 
+function scrollToHot() {
+  document.getElementById('hot-section')?.scrollIntoView({ behavior: 'smooth' })
+}
+
 function goLogin() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
@@ -163,22 +182,49 @@ onMounted(() => {
 
 <style scoped>
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
   padding: 12px 32px;
-  background: #1f2d3d;
-  color: #fff;
+  background: linear-gradient(135deg, rgba(20, 22, 31, .94), rgba(29, 32, 41, .90));
+  backdrop-filter: blur(12px);
+  color: #F2F3F5;
 }
 .brand {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: .5px;
   cursor: pointer;
   white-space: nowrap;
 }
+.brand-dot {
+  color: var(--primary);
+}
 .search-box {
   flex: 1;
-  max-width: 480px;
+  max-width: 420px;
+}
+.search-box :deep(.el-input__wrapper) {
+  background: rgba(255, 255, 255, .10);
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .14) inset;
+}
+.search-box :deep(.el-input__inner) {
+  color: #F2F3F5;
+}
+.search-box :deep(.el-input__inner::placeholder) {
+  color: rgba(255, 255, 255, .45);
+}
+.search-box :deep(.el-input-group__append) {
+  background: rgba(255, 255, 255, .12);
+  border-radius: 0 20px 20px 0;
+  box-shadow: -1px 0 0 0 rgba(255, 255, 255, .14) inset;
+}
+.search-box :deep(.el-input-group__append .el-button) {
+  color: #F2F3F5;
 }
 .user-area {
   margin-left: auto;
@@ -187,41 +233,105 @@ onMounted(() => {
   gap: 8px;
 }
 .username {
-  color: #ffd04b;
+  color: #FFB703;
+  font-size: 14px;
+}
+.ghost-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .25);
+  color: #F2F3F5;
+  border-radius: 18px;
+}
+.ghost-btn:hover {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  border-color: rgba(255, 255, 255, .25);
 }
 .main {
-  max-width: 1200px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 16px 24px 48px;
+  padding: 0 24px 64px;
 }
+
+/* Hero 横幅 */
+.hero {
+  margin: 24px 0 8px;
+  border-radius: var(--radius-l);
+  padding: 52px 48px;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+  background: var(--hero-gradient);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  right: -60px;
+  top: -60px;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(230, 57, 70, .45), transparent 70%);
+  pointer-events: none;
+}
+.hero h1 {
+  margin: 0 0 10px;
+  font-size: 32px;
+  font-weight: 800;
+}
+.hero p {
+  margin: 0 0 22px;
+  color: rgba(255, 255, 255, .65);
+  font-size: 15px;
+}
+.hero-btn {
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(230, 57, 70, .35);
+}
+
+/* 区块标题（竖条样式来自全局 theme.css） */
 .section-title {
-  margin: 24px 0 16px;
-  border-left: 4px solid #f56c6c;
-  padding-left: 8px;
+  margin: 36px 0 18px;
 }
+
+/* 电影卡片：海报优先 3:4 */
 .movie-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 20px;
   min-height: 200px;
 }
 .movie-card {
+  background: #fff;
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: transform 0.15s;
+  transition: transform .25s, box-shadow .25s;
 }
 .movie-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-card-hover);
 }
 .poster-wrap {
   position: relative;
-  border-radius: 6px;
+  aspect-ratio: 3 / 4;
   overflow: hidden;
-  aspect-ratio: 5 / 7;
-  background: #e4e7ed;
+  background: #E4E7ED;
 }
 .poster {
   width: 100%;
   height: 100%;
+  transition: transform .35s;
+}
+.movie-card:hover .poster {
+  transform: scale(1.06);
+}
+.poster-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, .25), transparent 40%);
+  pointer-events: none;
 }
 .poster-fallback {
   display: flex;
@@ -234,20 +344,30 @@ onMounted(() => {
 }
 .rating {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #ffb400;
+  right: 8px;
+  bottom: 8px;
+  background: rgba(20, 22, 31, .85);
+  color: #FFB703;
   font-size: 13px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-s);
+}
+.movie-info {
+  padding: 10px 12px 14px;
 }
 .movie-title {
-  margin-top: 8px;
-  text-align: center;
-  font-size: 14px;
-  color: #303133;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.movie-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -268,12 +388,13 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   color: #909399;
+  border-radius: var(--radius-m);
 }
 .placeholder-card :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 32px;
+  padding: 40px;
 }
 </style>

@@ -171,10 +171,12 @@ async function handleRegister() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1f2d3d 0%, #324157 100%);
+  background: linear-gradient(120deg, #1D2029 0%, #3A1520 55%, #6B1622 100%);
 }
 .login-card {
   width: 400px;
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-card);
 }
 .title {
   margin: 0 0 16px;

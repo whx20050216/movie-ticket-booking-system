@@ -210,15 +210,16 @@ onBeforeUnmount(() => clearInterval(timer))
   align-items: center;
   gap: 8px;
   padding: 12px 32px;
-  background: #1f2d3d;
-  color: #fff;
-}
-.back-btn {
-  color: #c0c4cc;
+  background: linear-gradient(135deg, rgba(20, 22, 31, .94), rgba(29, 32, 41, .90));
+  backdrop-filter: blur(12px);
+  color: #F2F3F5;
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 .brand {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 .user-area {
@@ -228,7 +229,7 @@ onBeforeUnmount(() => clearInterval(timer))
   gap: 8px;
 }
 .username {
-  color: #ffd04b;
+  color: #FFB703;
 }
 .main {
   max-width: 900px;
@@ -246,11 +247,17 @@ onBeforeUnmount(() => clearInterval(timer))
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 20px;
-  margin-bottom: 12px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  padding: 18px 22px;
+  margin-bottom: 14px;
+  border: none;
+  border-radius: var(--radius-m);
   background: #fff;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow .25s, transform .25s;
+}
+.order-card:hover {
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-2px);
 }
 .order-main {
   min-width: 0;
@@ -264,13 +271,14 @@ onBeforeUnmount(() => clearInterval(timer))
 .movie {
   font-size: 16px;
   font-weight: 600;
+  color: var(--text-1);
 }
 .line2 {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  color: #606266;
+  color: var(--text-2);
   font-size: 13px;
   margin: 4px 0;
 }
@@ -289,10 +297,10 @@ onBeforeUnmount(() => clearInterval(timer))
 .total {
   font-size: 18px;
   font-weight: 600;
-  color: #f56c6c;
+  color: var(--primary);
 }
 .countdown {
-  color: #e6a23c;
+  color: #E6A23C;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -300,7 +308,7 @@ onBeforeUnmount(() => clearInterval(timer))
   color: #909399;
 }
 .reason {
-  color: #c0c4cc;
+  color: #C0C4CC;
   font-size: 12px;
 }
 .pager {
