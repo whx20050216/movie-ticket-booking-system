@@ -6,6 +6,7 @@
       <div class="brand" @click="router.push('/')">🎬 电影院订票系统</div>
       <div class="user-area">
         <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+        <el-button size="small" class="ghost-btn" @click="router.push('/profile')">个人中心</el-button>
         <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
       </div>
     </header>
@@ -230,6 +231,17 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .username {
   color: #FFB703;
+}
+.ghost-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .25);
+  color: #F2F3F5;
+  border-radius: 18px;
+}
+.ghost-btn:hover {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  border-color: rgba(255, 255, 255, .25);
 }
 .main {
   max-width: 900px;

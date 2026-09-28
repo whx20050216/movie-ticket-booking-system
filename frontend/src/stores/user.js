@@ -26,6 +26,10 @@ export const useUserStore = defineStore('user', {
       localStorage.setItem(USER_KEY, JSON.stringify(this.user))
       return res.data
     },
+    setUser(user) {
+      this.user = user
+      localStorage.setItem(USER_KEY, JSON.stringify(user))
+    },
     logout() {
       this.token = ''
       this.user = null

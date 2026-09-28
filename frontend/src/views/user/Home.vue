@@ -19,6 +19,7 @@
       <div class="user-area">
         <template v-if="userStore.isLogin">
           <span class="username">{{ userStore.user?.nickname || userStore.username }}</span>
+          <el-button size="small" class="ghost-btn" @click="router.push('/profile')">个人中心</el-button>
           <el-button size="small" class="ghost-btn" @click="router.push('/orders')">我的订单</el-button>
           <el-button v-if="userStore.isAdmin" size="small" class="ghost-btn" @click="router.push('/admin')">后台</el-button>
           <el-button size="small" type="danger" plain @click="handleLogout">退出</el-button>
