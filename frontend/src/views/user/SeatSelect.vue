@@ -385,11 +385,24 @@ onMounted(loadSeatMap)
   cursor: not-allowed;
 }
 .seat.sold {
-  background: #1A1C25;
-  border-color: transparent;
-  color: rgba(255, 255, 255, .25);
+  position: relative;
+  overflow: hidden;
+  background: #5A6072;
+  border-color: #4A5060;
+  color: rgba(255, 255, 255, .8);
   cursor: not-allowed;
-  background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(255, 255, 255, .05) 3px, rgba(255, 255, 255, .05) 5px);
+}
+.seat.sold::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: #D8DCE6;
+  transform: rotate(-25deg);
+  pointer-events: none;
 }
 .legend {
   display: flex;
@@ -410,7 +423,10 @@ onMounted(loadSeatMap)
 .dot.available { background: #2E3242; border: 1px solid rgba(255, 255, 255, .12); }
 .dot.selected { background: var(--primary); }
 .dot.locked { background: #4A3A28; border: 1px solid #E6A23C; }
-.dot.sold { background: #1A1C25; }
+.dot.sold {
+  background-color: #5A6072;
+  background-image: linear-gradient(135deg, transparent 44%, #D8DCE6 44%, #D8DCE6 56%, transparent 56%);
+}
 .bottom-bar {
   display: flex;
   align-items: center;
