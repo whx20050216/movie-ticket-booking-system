@@ -117,8 +117,8 @@ const submitting = ref(false)
 const recommending = ref(0)
 const recCount = ref(0)
 
-const unitPrice = computed(() => Number(info.price || 0).toFixed(2))
-const totalPrice = computed(() => (Number(info.price || 0) * selected.value.length).toFixed(2))
+const unitPrice = computed(() => Number(seatMap.value?.price ?? 0).toFixed(2))
+const totalPrice = computed(() => (Number(seatMap.value?.price ?? 0) * selected.value.length).toFixed(2))
 
 /** 座位状态索引：key = "row-col" */
 const statusMap = computed(() => {

@@ -98,16 +98,27 @@ public class ScheduleServiceImpl implements ScheduleService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> update(ScheduleSaveRequest request) {
-        Schedule schedule = scheduleMapper.selectById(request.getId());
+        Movie movie = requireSchedulableMovie(request.getMovieId()); // 细则 1
+        Hall hall = requireHall(request.getHallId());
+        Schedule schedule = scheduleMapper.selectByIdForUpdate(request.getId());
         if (schedule == null) {
             throw BizException.of(404, "排期不存在");
         }
-        Movie movie = requireSchedulableMovie(request.getMovieId()); // 细则 1
-        Hall hall = requireHall(request.getHallId());
         checkNotCrossDay(request.getStartTime(), movie.getDuration()); // 细则 3
         checkConflict(request.getId(), request, movie.getDuration()); // 细则 2（排除自身）
 
         boolean hallChanged = !schedule.getHallId().equals(request.getHallId());
+        boolean identityChanged = hallChanged
+                || !schedule.getMovieId().equals(request.getMovieId())
+                || !schedule.getShowDate().equals(request.getShowDate())
+                || !schedule.getStartTime().equals(request.getStartTime());
+        if (identityChanged) {
+            Long orderCount = orderMapper.selectCount(
+                    new LambdaQueryWrapper<Order>().eq(Order::getScheduleId, schedule.getId()));
+            if (orderCount != null && orderCount > 0) {
+                throw BizException.of(409, "该排期已有订单，禁止修改电影、日期、时间或影厅");
+            }
+        }
         fillSchedule(schedule, request);
 
         Map<String, Object> result = new HashMap<>();
@@ -128,7 +139,7 @@ public class ScheduleServiceImpl implements ScheduleService {
             result.put("seatChanged", true);
             result.put("seatCount", generateSeats(schedule.getId(), hall));
         } else {
-            // 细则 5：改电影/时间/票价不动 schedule_seat
+            // 不换影厅时不重建座位；有订单的排期已在上方禁止修改关键字段
             scheduleMapper.updateById(schedule);
             result.put("seatChanged", false);
         }
@@ -138,7 +149,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        Schedule schedule = scheduleMapper.selectById(id);
+        Schedule schedule = scheduleMapper.selectByIdForUpdate(id);
         if (schedule == null) {
             throw BizException.of(404, "排期不存在");
         }
@@ -158,9 +169,9 @@ public class ScheduleServiceImpl implements ScheduleService {
     // 私有辅助
     // ------------------------------------------------------------------
 
-    /** 细则 1：仅 SHOWING/UPCOMING 电影可排期 */
+    /** 锁影片和影厅父记录，串行化时长变更、冲突检查与排期写入 */
     private Movie requireSchedulableMovie(Long movieId) {
-        Movie movie = movieMapper.selectById(movieId);
+        Movie movie = movieMapper.selectByIdForUpdate(movieId);
         if (movie == null) {
             throw BizException.of(404, "电影不存在");
         }
@@ -171,7 +182,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     }
 
     private Hall requireHall(Long hallId) {
-        Hall hall = hallMapper.selectById(hallId);
+        Hall hall = hallMapper.selectByIdForUpdate(hallId);
         if (hall == null) {
             throw BizException.of(404, "影厅不存在");
         }

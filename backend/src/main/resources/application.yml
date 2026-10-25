@@ -7,8 +7,8 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/cinema?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: <redacted>
+    username: ${CINEMA_DB_USERNAME}
+    password: ${CINEMA_DB_PASSWORD}
 
 mybatis-plus:
   configuration:
@@ -19,6 +19,8 @@ mybatis-plus:
 
 cinema:
   jwt:
-    # 课程项目本地开发用密钥，生产环境应通过环境变量覆盖
-    secret: <redacted-jwt-secret>
+    secret: ${CINEMA_JWT_SECRET}
     expire-hours: 24
+  admin:
+    username: ${CINEMA_ADMIN_USERNAME:admin}
+    password: ${CINEMA_ADMIN_PASSWORD:}

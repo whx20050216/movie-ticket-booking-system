@@ -71,11 +71,12 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public User updateProfile(Long userId, UpdateProfileRequest request) {
-        User user = requireUser(userId);
-        user.setNickname(request.getNickname());
-        user.setPhone(request.getPhone());
-        user.setEmail(request.getEmail());
-        userMapper.updateById(user);
+        requireUser(userId);
+        userMapper.update(null, new UpdateWrapper<User>()
+                .eq("id", userId)
+                .set("nickname", request.getNickname())
+                .set("phone", request.getPhone())
+                .set("email", request.getEmail()));
         return hidePassword(userMapper.selectById(userId));
     }
 

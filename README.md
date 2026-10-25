@@ -18,31 +18,46 @@ cinema-booking/
 | 软件 | 版本 |
 |---|---|
 | JDK | 17 ~ 21（开发机为 21.0.8） |
-| Node.js | ≥ 18（开发机为 20.x） |
+| Node.js | ≥ 22.12.0 |
 | MySQL | 8.x（开发机为 8.4.9） |
 
 ## 启动步骤（从零跑通）
 
 ### 1. 初始化数据库
 
-确保 MySQL 服务已启动（root 密码 `<redacted>`，与 `backend/src/main/resources/application.yml` 一致），然后执行：
+确保 MySQL 服务已启动，然后使用有建库权限的账号执行（以下命令会提示输入密码）：
 
 ```bash
 # Windows（Git Bash / CMD 均可，CMD 去掉引号）
-"/c/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe" -u root -p<redacted> --default-character-set=utf8mb4 < sql/cinema.sql
+"/c/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe" -u root -p --default-character-set=utf8mb4 < sql/cinema.sql
 ```
 
 或先用任意客户端登录后执行 `source sql/cinema.sql`。
-脚本会整库重建 `cinema`（utf8mb4）：7 张表 + 初始数据（管理员 `admin / <redacted>`、测试用户 `test / <redacted>`、5 部电影、2 个影厅、未来 7 天共 49 个场次及全部座位行）。
+脚本仅用于全新创建 `cinema`（utf8mb4）；如果数据库已存在会立即失败，不会清空或修改现有数据。初始化包含 7 张表 + 11 部电影、2 个影厅、未来 7 天共 49 个场次及全部座位行，不创建登录用户或历史演示订单。
 
-### 2. 启动后端（端口 8080）
+为后端创建最小权限账号（将示例密码替换为自己的随机密码）：
+
+```sql
+CREATE USER 'cinema_app'@'localhost' IDENTIFIED BY '替换为数据库随机密码';
+GRANT SELECT, INSERT, UPDATE, DELETE ON cinema.* TO 'cinema_app'@'localhost';
+```
+
+### 2. 配置并启动后端（端口 8080）
+
+Git Bash 示例（数据库密码需与上一步一致）：
 
 ```bash
+export CINEMA_DB_USERNAME=cinema_app
+export CINEMA_DB_PASSWORD='替换为数据库随机密码'
+export CINEMA_JWT_SECRET='替换为至少32字节的随机密钥'
+export CINEMA_ADMIN_PASSWORD='替换为12~64字符的首次管理员密码'
+# 可选，默认为 admin：export CINEMA_ADMIN_USERNAME=admin
+
 cd backend
 ./mvnw spring-boot:run
 ```
 
-Windows CMD 用 `mvnw.cmd spring-boot:run`，IDEA 直接运行 `CinemaApplication`。
+Windows CMD 用 `set 变量名=值` 配置上述环境变量，并用 `mvnw.cmd spring-boot:run` 启动；IDEA 运行时需在运行配置中设置同样的环境变量。首次启动且数据库没有 ADMIN 时会创建管理员，已有管理员不会被覆盖。后续启动可不提供 `CINEMA_ADMIN_PASSWORD`，但数据库和 JWT 变量始终必填。
 
 ### 3. 启动前端（端口 5173）
 
@@ -65,10 +80,9 @@ npm run dev
 
 ## 账号
 
-| 账号 | 密码 | 角色 |
-|---|---|---|
-| `admin` | `<redacted>` | 管理员（后台全部功能） |
-| `test` | `<redacted>` | 普通用户（前台购票全流程） |
+- 管理员：用户名由 `CINEMA_ADMIN_USERNAME` 指定（默认 `admin`），密码仅来自首次启动时设置的 `CINEMA_ADMIN_PASSWORD`，项目中没有默认密码。
+- 普通用户：通过登录页自行注册。
+- SQL 不再提供 admin/test/user1~user5 固定账号及关联演示订单。
 
 ## 功能清单
 
@@ -86,7 +100,7 @@ npm run dev
 
 - A1 JWT 拦截器：实时校验用户状态（封禁立即 401）、`/api/admin/**` 要求 ADMIN 角色
 - A2 电影管理（增删改查 / 上下架，有有效排期禁删）、A3 影厅管理（改厅重建座位、有排期禁删）
-- A4 排期管理（OFF 电影拒排、禁跨天、创建生成座位、改厅重建座位、有订单禁删、冲突校验含片长）
+- A4 排期管理（OFF 电影拒排、禁跨天、创建生成座位、改厅重建座位、有订单禁改关键字段/禁删、冲突校验含片长）
 - A5 订单管理（多条件查询 / 强制退票，跳过归属与时限并记录 operator）
 - A6 销售统计（仅 PAID、按放映日期，影片 / 日期双维度图表 + 表格）
 - A7 用户管理（列表 / 封禁 / 启用，封禁即时生效）

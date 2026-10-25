@@ -45,6 +45,7 @@ public class SeatServiceImpl implements SeatService {
                         .orderByAsc(ScheduleSeat::getColNo));
 
         SeatMapView view = new SeatMapView();
+        view.setPrice(schedule.getPrice());
         view.setHallName(hall != null ? hall.getName() : "未知影厅");
         view.setRows(hall != null ? hall.getRows() : 0);
         view.setCols(hall != null ? hall.getCols() : 0);

@@ -2,6 +2,7 @@ package com.example.cinema.dto;
 
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -9,6 +10,9 @@ import java.util.List;
  */
 @Data
 public class SeatMapView {
+
+    /** 当前排期单价，前端展示不得使用 URL 金额 */
+    private BigDecimal price;
 
     private String hallName;
 

@@ -73,7 +73,8 @@ public class OrderServiceImpl implements OrderService {
         // 第 2 步 前置校验：座位数 1~6、坐标去重，否则 400 且不加锁
         List<SeatCoord> coords = validateAndSort(request.getSeats());
 
-        // 第 3 步 事务内按 row_no、col_no 升序固定顺序逐个 SELECT ... FOR UPDATE 加锁（防死锁）
+        // 先锁排期，与换厅/删除串行化，再按坐标顺序锁座位
+        Schedule schedule = requireValidSchedule(request.getScheduleId());
         List<ScheduleSeat> lockedSeats = new ArrayList<>(coords.size());
         for (SeatCoord c : coords) {
             ScheduleSeat seat = scheduleSeatMapper.selectForUpdate(
@@ -84,8 +85,6 @@ public class OrderServiceImpl implements OrderService {
             lockedSeats.add(seat);
         }
 
-        // 加锁后校验：场次存在、status=1、未开场
-        Schedule schedule = requireValidSchedule(request.getScheduleId());
         // 校验：座位状态必须为 AVAILABLE
         for (ScheduleSeat seat : lockedSeats) {
             if (!"AVAILABLE".equals(seat.getStatus())) {
@@ -166,6 +165,9 @@ public class OrderServiceImpl implements OrderService {
 
         // 关联座位置 SOLD 且清空 lock_expire_time；影响行数必须等于座位数，否则回滚
         List<OrderItem> items = listItems(orderId);
+        if (items.isEmpty()) {
+            throw BizException.of(409, "订单明细缺失，操作失败");
+        }
         int seatRows = 0;
         for (OrderItem item : items) {
             seatRows += scheduleSeatMapper.update(null, new UpdateWrapper<ScheduleSeat>()
@@ -432,9 +434,9 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toList());
     }
 
-    /** 校验：场次存在、status=1、show_date + start_time 晚于当前时间（未开场） */
+    /** 锁定场次并校验：status=1、show_date + start_time 晚于当前时间 */
     private Schedule requireValidSchedule(Long scheduleId) {
-        Schedule schedule = scheduleMapper.selectById(scheduleId);
+        Schedule schedule = scheduleMapper.selectByIdForUpdate(scheduleId);
         if (schedule == null) {
             throw BizException.of(404, "场次不存在");
         }
@@ -448,16 +450,24 @@ public class OrderServiceImpl implements OrderService {
         return schedule;
     }
 
-    /** 按 §4.3/§4.4 的条件 UPDATE 方式释放 LOCKED 座位（status='LOCKED' → 'AVAILABLE'，清空 lock_expire_time） */
+    /** 取消/关单必须释放全部 LOCKED 座位，否则回滚订单状态 */
     private void releaseLockedSeats(Long scheduleId, Long orderId) {
-        for (OrderItem item : listItems(orderId)) {
-            scheduleSeatMapper.update(null, new UpdateWrapper<ScheduleSeat>()
+        List<OrderItem> items = listItems(orderId);
+        if (items.isEmpty()) {
+            throw BizException.of(409, "订单明细缺失，取消失败");
+        }
+        int seatRows = 0;
+        for (OrderItem item : items) {
+            seatRows += scheduleSeatMapper.update(null, new UpdateWrapper<ScheduleSeat>()
                     .eq("schedule_id", scheduleId)
                     .eq("row_no", item.getRowNo())
                     .eq("col_no", item.getColNo())
                     .eq("status", "LOCKED")
                     .set("status", "AVAILABLE")
                     .setSql("lock_expire_time = NULL"));
+        }
+        if (seatRows != items.size()) {
+            throw BizException.of(409, "座位状态异常，取消失败");
         }
     }
 
@@ -532,6 +542,9 @@ public class OrderServiceImpl implements OrderService {
     /** 退票释放座位：SOLD→AVAILABLE 且清空 lock_expire_time；影响行数必须等于座位数，否则回滚 */
     private void releaseSoldSeats(Long scheduleId, Long orderId) {
         List<OrderItem> items = listItems(orderId);
+        if (items.isEmpty()) {
+            throw BizException.of(409, "订单明细缺失，操作失败");
+        }
         int seatRows = 0;
         for (OrderItem item : items) {
             seatRows += scheduleSeatMapper.update(null, new UpdateWrapper<ScheduleSeat>()

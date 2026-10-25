@@ -10,6 +10,7 @@ import com.example.cinema.mapper.ScheduleMapper;
 import com.example.cinema.service.HallService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -37,8 +38,9 @@ public class HallServiceImpl implements HallService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Hall update(HallSaveRequest request) {
-        Hall hall = hallMapper.selectById(request.getId());
+        Hall hall = hallMapper.selectByIdForUpdate(request.getId());
         if (hall == null) {
             throw BizException.of(404, "影厅不存在");
         }
@@ -56,8 +58,9 @@ public class HallServiceImpl implements HallService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        Hall hall = hallMapper.selectById(id);
+        Hall hall = hallMapper.selectByIdForUpdate(id);
         if (hall == null) {
             throw BizException.of(404, "影厅不存在");
         }

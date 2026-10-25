@@ -147,7 +147,7 @@ async function loadOrder() {
       startCountdown(res.data.expireTime)
     }
   } catch (e) {
-    const code = e?.response?.data?.code
+    const code = e?.code ?? e?.response?.data?.code
     if (code === 403) {
       errorTitle.value = '无权查看该订单'
       errorSub.value = '只能查看本人的订单'

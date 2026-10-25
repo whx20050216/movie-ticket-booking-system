@@ -23,7 +23,11 @@ public class JwtUtils {
 
     public JwtUtils(@Value("${cinema.jwt.secret}") String secret,
                     @Value("${cinema.jwt.expire-hours}") long expireHours) {
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < 32) {
+            throw new IllegalArgumentException("CINEMA_JWT_SECRET must contain at least 32 bytes");
+        }
+        this.key = Keys.hmacShaKeyFor(secretBytes);
         this.expireMillis = Duration.ofHours(expireHours).toMillis();
     }
 

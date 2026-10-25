@@ -39,14 +39,18 @@ request.interceptors.response.use(
         }
       }
       ElMessage.error(body.msg || '请求失败')
-      return Promise.reject(new Error(body.msg || '请求失败'))
+      const error = new Error(body.msg || '请求失败')
+      error.code = body.code
+      error.data = body.data
+      error.response = response
+      return Promise.reject(error)
     }
     return body
   },
   (error) => {
     const body = error.response?.data
     const msg = body?.msg || '网络异常，请稍后重试'
-    if (body?.code === 401) {
+    if (error.response?.status === 401 || body?.code === 401) {
       const userStore = useUserStore()
       userStore.logout()
       const current = router.currentRoute.value

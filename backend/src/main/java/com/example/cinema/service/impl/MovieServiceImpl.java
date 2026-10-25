@@ -18,6 +18,7 @@ import com.example.cinema.mapper.ScheduleSeatMapper;
 import com.example.cinema.service.MovieService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
@@ -144,10 +145,14 @@ public class MovieServiceImpl implements MovieService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Movie adminUpdate(MovieSaveRequest request) {
-        Movie movie = movieMapper.selectById(request.getId());
+        Movie movie = movieMapper.selectByIdForUpdate(request.getId());
         if (movie == null) {
             throw BizException.of(404, "电影不存在");
+        }
+        if (request.getDuration() > movie.getDuration() && hasActiveSchedule(movie.getId())) {
+            throw BizException.of(409, "该电影存在有效排期，禁止延长时长");
         }
         fillMovie(movie, request);
         movieMapper.updateById(movie);
@@ -155,8 +160,9 @@ public class MovieServiceImpl implements MovieService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void adminDelete(Long id) {
-        Movie movie = movieMapper.selectById(id);
+        Movie movie = movieMapper.selectByIdForUpdate(id);
         if (movie == null) {
             throw BizException.of(404, "电影不存在");
         }
@@ -168,8 +174,9 @@ public class MovieServiceImpl implements MovieService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void updateStatus(Long id, String status) {
-        Movie movie = movieMapper.selectById(id);
+        Movie movie = movieMapper.selectByIdForUpdate(id);
         if (movie == null) {
             throw BizException.of(404, "电影不存在");
         }
@@ -193,6 +200,13 @@ public class MovieServiceImpl implements MovieService {
         movie.setReleaseDate(request.getReleaseDate());
         movie.setRating(request.getRating());
         movie.setStatus(request.getStatus());
+    }
+
+    private boolean hasActiveSchedule(Long movieId) {
+        Long count = scheduleMapper.selectCount(new LambdaQueryWrapper<Schedule>()
+                .eq(Schedule::getMovieId, movieId)
+                .eq(Schedule::getStatus, 1));
+        return count != null && count > 0;
     }
 
     /** "有排期" = 存在 show_date >= 今天且 status=1 的排期（DOC-003 §3.6） */
