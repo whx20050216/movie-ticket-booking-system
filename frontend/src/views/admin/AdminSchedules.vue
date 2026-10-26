@@ -29,10 +29,10 @@
       </el-table-column>
       <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="openDialog(row)">编辑</el-button>
+          <el-button size="small" :disabled="isPending(row.id)" @click="openDialog(row)">编辑</el-button>
           <el-popconfirm title="确定删除该排期？已有订单的排期无法删除" @confirm="remove(row)">
             <template #reference>
-              <el-button size="small" type="danger">删除</el-button>
+              <el-button size="small" type="danger" :disabled="isPending(row.id)">删除</el-button>
             </template>
           </el-popconfirm>
         </template>
@@ -48,7 +48,8 @@
     <el-dialog v-model="dialog.visible" :title="dialog.form.id ? '编辑排期' : '新增排期'" width="460px">
       <el-form ref="formRef" :model="dialog.form" :rules="rules" label-width="90px">
         <el-form-item label="电影" prop="movieId">
-          <el-select v-model="dialog.form.movieId" filterable style="width: 100%" placeholder="仅可排 SHOWING/UPCOMING">
+          <el-select v-model="dialog.form.movieId" filterable remote :remote-method="searchMovies"
+                     :loading="movieSearchLoading" style="width: 100%" placeholder="搜索可排期电影">
             <el-option v-for="m in movieOptions" :key="m.id" :label="m.title" :value="m.id" />
           </el-select>
         </el-form-item>
@@ -78,22 +79,26 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInputNumber, ElMessage, ElMessageBox, ElOption, ElPagination, ElPopconfirm, ElSelect, ElTable, ElTableColumn, ElTag, ElTimePicker } from 'element-plus'
 import {
   adminGetSchedules, adminCreateSchedule, adminUpdateSchedule, adminDeleteSchedule,
   adminGetMovies, adminGetHalls
 } from '../../api/admin'
+import { createLatestRequest } from '../../utils/latestRequest'
 
+const requests = createLatestRequest()
+const optionRequests = createLatestRequest()
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
+const pendingIds = ref(new Set())
 const query = reactive({ page: 1, size: 10, date: '' })
 const formRef = ref()
 const dialog = reactive({ visible: false, saving: false, form: {} })
 const movieOptions = ref([])
 const hallOptions = ref([])
-
+const movieSearchLoading = ref(false)
 const rules = {
   movieId: [{ required: true, message: '请选择电影', trigger: 'change' }],
   hallId: [{ required: true, message: '请选择影厅', trigger: 'change' }],
@@ -101,45 +106,60 @@ const rules = {
   startTime: [{ required: true, message: '请选择开场时间', trigger: 'change' }],
   price: [{ required: true, message: '请输入票价', trigger: 'blur' }]
 }
-
+function isPending(id) { return pendingIds.value.has(id) }
+function setPending(id, value) {
+  const next = new Set(pendingIds.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  pendingIds.value = next
+}
 async function load(page) {
   if (page) query.page = page
+  const requestId = requests.next()
   loading.value = true
   try {
     const res = await adminGetSchedules({ page: query.page, size: query.size, date: query.date || undefined })
+    if (!requests.isLatest(requestId)) return
+    if (!res.data.records.length && query.page > 1) {
+      query.page -= 1
+      return load()
+    }
     rows.value = res.data.records
     total.value = res.data.total
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
-
-async function loadOptions() {
-  // 电影下拉：只列 SHOWING / UPCOMING（OFF 由后端 409 兜底）
-  const [showing, upcoming] = await Promise.all([
-    adminGetMovies({ page: 1, size: 100, status: 'SHOWING' }),
-    adminGetMovies({ page: 1, size: 100, status: 'UPCOMING' })
-  ])
-  movieOptions.value = [...showing.data.records, ...upcoming.data.records]
-  hallOptions.value = (await adminGetHalls()).data
+async function searchMovies(keyword = '') {
+  const requestId = optionRequests.next()
+  movieSearchLoading.value = true
+  try {
+    const params = { page: 1, size: 20, keyword: keyword || undefined }
+    const [showing, upcoming] = await Promise.all([
+      adminGetMovies({ ...params, status: 'SHOWING' }),
+      adminGetMovies({ ...params, status: 'UPCOMING' })
+    ])
+    if (!optionRequests.isLatest(requestId)) return
+    const currentRow = rows.value.find((row) => row.id === dialog.form.id)
+    const current = currentRow ? [{ id: currentRow.movieId, title: currentRow.movieTitle }] : []
+    movieOptions.value = [...current, ...showing.data.records, ...upcoming.data.records]
+      .filter((movie, index, all) => all.findIndex((item) => item.id === movie.id) === index)
+  } finally {
+    if (optionRequests.isLatest(requestId)) movieSearchLoading.value = false
+  }
 }
-
 async function openDialog(row) {
-  await loadOptions()
-  dialog.form = row
-    ? {
-        id: row.id, movieId: row.movieId, hallId: row.hallId, showDate: row.showDate,
-        // 后端返回 HH:mm，el-time-picker value-format 为 HH:mm:ss，需补齐秒
-        startTime: row.startTime && row.startTime.length === 5 ? `${row.startTime}:00` : row.startTime,
-        price: row.price
-      }
-    : { movieId: null, hallId: null, showDate: null, startTime: '19:00:00', price: 39.9 }
+  dialog.form = row ? {
+    id: row.id, movieId: row.movieId, hallId: row.hallId, showDate: row.showDate,
+    startTime: row.startTime && row.startTime.length === 5 ? `${row.startTime}:00` : row.startTime,
+    price: row.price
+  } : { movieId: null, hallId: null, showDate: null, startTime: '19:00:00', price: 39.9 }
+  await Promise.all([searchMovies(), adminGetHalls().then((res) => { hallOptions.value = res.data })])
   dialog.visible = true
 }
-
 async function save() {
+  if (dialog.saving) return
   await formRef.value.validate()
-  // 编辑且更换影厅：二次确认（将重建座位且要求无锁定/已售）
   if (dialog.form.id) {
     const original = rows.value.find((r) => r.id === dialog.form.id)
     if (original && original.hallId !== dialog.form.hallId) {
@@ -154,35 +174,37 @@ async function save() {
   try {
     if (dialog.form.id) {
       const res = await adminUpdateSchedule(dialog.form)
-      if (res.data.seatChanged) {
-        ElMessage.success(`更新成功，座位已按新影厅重建（共 ${res.data.seatCount} 个）`)
-      } else {
-        ElMessage.success('更新成功')
-      }
+      ElMessage.success(res.data.seatChanged ? `更新成功，座位已按新影厅重建（共 ${res.data.seatCount} 个）` : '更新成功')
     } else {
       const res = await adminCreateSchedule(dialog.form)
       ElMessage.success(`创建成功，已生成 ${res.data.seatCount} 个座位`)
     }
     dialog.visible = false
-    load()
+    await load()
   } catch {
-    // 失败消息（冲突/跨天/下架电影等）由 axios 拦截器统一提示
+    // 拦截器已提示
   } finally {
     dialog.saving = false
   }
 }
-
 async function remove(row) {
+  if (isPending(row.id)) return
+  setPending(row.id, true)
   try {
     await adminDeleteSchedule(row.id)
     ElMessage.success('删除成功')
-    load()
   } catch {
-    // 失败消息（如存在有效排期/订单）由 axios 拦截器统一提示
+    // 拦截器已提示
+  } finally {
+    setPending(row.id, false)
+    await load()
   }
 }
-
 onMounted(() => load())
+onBeforeUnmount(() => {
+  requests.invalidate()
+  optionRequests.invalidate()
+})
 </script>
 
 <style scoped>

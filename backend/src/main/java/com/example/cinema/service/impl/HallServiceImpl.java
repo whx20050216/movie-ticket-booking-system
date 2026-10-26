@@ -9,6 +9,7 @@ import com.example.cinema.mapper.HallMapper;
 import com.example.cinema.mapper.ScheduleMapper;
 import com.example.cinema.service.HallService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,7 +33,11 @@ public class HallServiceImpl implements HallService {
         hall.setName(request.getName());
         hall.setRows(request.getRows());
         hall.setCols(request.getCols());
-        hallMapper.insert(hall);
+        try {
+            hallMapper.insert(hall);
+        } catch (DuplicateKeyException e) {
+            throw BizException.of(409, "影厅名称已存在");
+        }
         return hall;
     }
 
@@ -51,7 +56,11 @@ public class HallServiceImpl implements HallService {
         hall.setName(request.getName());
         hall.setRows(request.getRows());
         hall.setCols(request.getCols());
-        hallMapper.updateById(hall);
+        try {
+            hallMapper.updateById(hall);
+        } catch (DuplicateKeyException e) {
+            throw BizException.of(409, "影厅名称已存在");
+        }
         return hall;
     }
 

@@ -49,10 +49,10 @@
               <div class="countdown" :class="{ expired: isExpired(order) }">
                 支付剩余 {{ countdownText(order) }}
               </div>
-              <el-button type="primary" size="small" :disabled="isExpired(order)" @click="goPay(order)">
+              <el-button type="primary" size="small" :disabled="isExpired(order) || isPending(order.id)" @click="goPay(order)">
                 去支付
               </el-button>
-              <el-button size="small" @click="handleCancel(order)">取消</el-button>
+              <el-button size="small" :disabled="isPending(order.id)" :loading="isPending(order.id)" @click="handleCancel(order)">取消</el-button>
             </template>
 
             <!-- 已出票：距开场 ≥2 小时可退票 -->
@@ -63,7 +63,8 @@
                     size="small"
                     type="danger"
                     plain
-                    :disabled="!refundable(order)"
+                    :disabled="!refundable(order) || isPending(order.id)"
+                    :loading="isPending(order.id)"
                     @click="handleRefund(order)"
                   >退票</el-button>
                 </span>
@@ -92,13 +93,16 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElEmpty, ElMessage, ElMessageBox, ElPagination, ElTabPane, ElTabs, ElTag, ElTooltip } from 'element-plus'
 import { getOrders, cancelOrder, refundOrder } from '../../api/order'
 import { useUserStore } from '../../stores/user'
+import { createLatestRequest } from '../../utils/latestRequest'
+import { createCountdown, formatCountdown } from '../../utils/countdown'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const requests = createLatestRequest()
 
 const activeStatus = ref('')
 const orders = ref([])
@@ -106,46 +110,49 @@ const page = ref(1)
 const size = 10
 const total = ref(0)
 const loading = ref(false)
+const pendingIds = ref(new Set())
+const clock = ref(0)
+let countdowns = new Map()
 
-/** 每秒刷新一次"当前时刻"，驱动倒计时与超时置灰 */
-const now = ref(Date.now())
-const timer = setInterval(() => {
-  now.value = Date.now()
-}, 1000)
-
+const timer = setInterval(() => { clock.value += 1 }, 1000)
 const STATUS_TEXT = { PENDING: '待支付', PAID: '已出票', CANCELLED: '已取消', REFUNDED: '已退票' }
 const STATUS_TYPE = { PENDING: 'warning', PAID: 'success', CANCELLED: 'info', REFUNDED: 'danger' }
 function statusText(s) { return STATUS_TEXT[s] || s }
 function statusType(s) { return STATUS_TYPE[s] || 'info' }
-
-function isExpired(order) {
-  return new Date(order.expireTime).getTime() <= now.value
+function remaining(order, type) {
+  clock.value
+  return countdowns.get(order.id)?.[type].remaining() || 0
 }
-
-function countdownText(order) {
-  const remain = Math.max(0, Math.floor((new Date(order.expireTime).getTime() - now.value) / 1000))
-  const m = Math.floor(remain / 60)
-  const s = remain % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+function isExpired(order) { return remaining(order, 'pay') <= 0 }
+function countdownText(order) { return formatCountdown(remaining(order, 'pay')) }
+function refundable(order) { return remaining(order, 'refund') > 0 }
+function isPending(id) { return pendingIds.value.has(id) }
+function setPending(id, value) {
+  const next = new Set(pendingIds.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  pendingIds.value = next
 }
-
-/** 距开场 ≥2 小时才可退票（DOC-003 §4.4，前端置灰兜底，后端强校验） */
-function refundable(order) {
-  return new Date(`${order.showDate}T${order.startTime}:00`).getTime() - now.value >= 2 * 3600 * 1000
-}
-
-function formatTime(t) {
-  return t ? t.replace('T', ' ').slice(0, 19) : ''
-}
+function formatTime(t) { return t ? t.replace('T', ' ').slice(0, 19) : '' }
 
 async function loadOrders() {
+  const requestId = requests.next()
   loading.value = true
   try {
     const res = await getOrders({ page: page.value, size, status: activeStatus.value || undefined })
+    if (!requests.isLatest(requestId)) return
+    if (!res.data.records.length && page.value > 1) {
+      page.value -= 1
+      return loadOrders()
+    }
     orders.value = res.data.records
     total.value = res.data.total
+    countdowns = new Map(orders.value.map((order) => [order.id, {
+      pay: createCountdown(order.payRemainingSeconds),
+      refund: createCountdown(order.refundRemainingSeconds)
+    }]))
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
 
@@ -153,46 +160,49 @@ function handleTabChange() {
   page.value = 1
   loadOrders()
 }
-
-function goPay(order) {
-  router.push(`/pay/${order.id}`)
-}
+function goPay(order) { router.push(`/pay/${order.id}`) }
 
 async function handleCancel(order) {
+  if (isPending(order.id)) return
   try {
     await ElMessageBox.confirm('取消后座位将被释放，确定取消该订单吗？', '取消订单', {
-      type: 'warning',
-      confirmButtonText: '确定取消',
-      cancelButtonText: '再想想'
+      type: 'warning', confirmButtonText: '确定取消', cancelButtonText: '再想想'
     })
   } catch {
     return
   }
+  if (isPending(order.id)) return
+  setPending(order.id, true)
   try {
     await cancelOrder(order.id)
     ElMessage.success('订单已取消，座位已释放')
-    loadOrders()
   } catch {
-    loadOrders()
+    // 拦截器已提示，finally 刷新服务端状态
+  } finally {
+    setPending(order.id, false)
+    await loadOrders()
   }
 }
 
 async function handleRefund(order) {
+  if (isPending(order.id)) return
   try {
     await ElMessageBox.confirm('退票后座位将被释放且不可恢复，确定退票吗？', '退票', {
-      type: 'warning',
-      confirmButtonText: '确定退票',
-      cancelButtonText: '再想想'
+      type: 'warning', confirmButtonText: '确定退票', cancelButtonText: '再想想'
     })
   } catch {
     return
   }
+  if (isPending(order.id)) return
+  setPending(order.id, true)
   try {
     await refundOrder(order.id)
     ElMessage.success('退票成功')
-    loadOrders()
   } catch {
-    loadOrders()
+    // 拦截器已提示，finally 刷新服务端状态
+  } finally {
+    setPending(order.id, false)
+    await loadOrders()
   }
 }
 
@@ -202,7 +212,10 @@ function handleLogout() {
 }
 
 onMounted(loadOrders)
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  requests.invalidate()
+  clearInterval(timer)
+})
 </script>
 
 <style scoped>
@@ -327,5 +340,18 @@ onBeforeUnmount(() => clearInterval(timer))
   display: flex;
   justify-content: center;
   margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .order-card {
+    flex-direction: column;
+    padding: 16px;
+  }
+  .order-side {
+    align-items: flex-start;
+  }
+  .line1 {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
 }
 </style>

@@ -18,7 +18,7 @@
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column label="海报" width="80">
         <template #default="{ row }">
-          <el-image :src="row.poster" fit="cover" style="width: 40px; height: 56px">
+          <el-image :src="row.poster" fit="cover" referrerpolicy="no-referrer" style="width: 40px; height: 56px">
             <template #error>
               <div class="poster-fallback">无</div>
             </template>
@@ -39,14 +39,14 @@
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="openDialog(row)">编辑</el-button>
+          <el-button size="small" :disabled="isPending(row.id)" @click="openDialog(row)">编辑</el-button>
           <el-button size="small" :type="row.status === 'OFF' ? 'success' : 'warning'"
-                     @click="toggleStatus(row)">
+                     :disabled="isPending(row.id)" :loading="isPending(row.id)" @click="toggleStatus(row)">
             {{ row.status === 'OFF' ? '上架' : '下架' }}
           </el-button>
           <el-popconfirm title="确定删除该电影？有有效排期的电影无法删除" @confirm="remove(row)">
             <template #reference>
-              <el-button size="small" type="danger">删除</el-button>
+              <el-button size="small" type="danger" :disabled="isPending(row.id)">删除</el-button>
             </template>
           </el-popconfirm>
         </template>
@@ -106,57 +106,58 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElImage, ElInput, ElInputNumber, ElMessage, ElOption, ElPagination, ElPopconfirm, ElSelect, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import {
   adminGetMovies, adminCreateMovie, adminUpdateMovie, adminDeleteMovie, adminUpdateMovieStatus
 } from '../../api/admin'
+import { createLatestRequest } from '../../utils/latestRequest'
 
+const requests = createLatestRequest()
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
+const pendingIds = ref(new Set())
 const query = reactive({ page: 1, size: 10, status: '', keyword: '' })
 const formRef = ref()
-const dialog = reactive({
-  visible: false,
-  saving: false,
-  form: {}
-})
-
+const dialog = reactive({ visible: false, saving: false, form: {} })
 const rules = {
   title: [{ required: true, message: '请输入片名', trigger: 'blur' }],
   duration: [{ required: true, message: '请输入时长', trigger: 'blur' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
-
-function statusTag(s) {
-  return { SHOWING: 'success', UPCOMING: 'primary', OFF: 'info' }[s] || 'info'
+function statusTag(s) { return { SHOWING: 'success', UPCOMING: 'primary', OFF: 'info' }[s] || 'info' }
+function statusText(s) { return { SHOWING: '在映', UPCOMING: '即将上映', OFF: '已下架' }[s] || s }
+function isPending(id) { return pendingIds.value.has(id) }
+function setPending(id, value) {
+  const next = new Set(pendingIds.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  pendingIds.value = next
 }
-
-function statusText(s) {
-  return { SHOWING: '在映', UPCOMING: '即将上映', OFF: '已下架' }[s] || s
-}
-
 async function load(page) {
   if (page) query.page = page
+  const requestId = requests.next()
   loading.value = true
   try {
     const res = await adminGetMovies({ ...query, status: query.status || undefined, keyword: query.keyword || undefined })
+    if (!requests.isLatest(requestId)) return
+    if (!res.data.records.length && query.page > 1) {
+      query.page -= 1
+      return load()
+    }
     rows.value = res.data.records
     total.value = res.data.total
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
-
 function openDialog(row) {
-  dialog.form = row
-    ? { ...row }
-    : { title: '', poster: '', director: '', actors: '', duration: 120, genre: '', releaseDate: null, rating: null, status: 'SHOWING', synopsis: '' }
+  dialog.form = row ? { ...row } : { title: '', poster: '', director: '', actors: '', duration: 120, genre: '', releaseDate: null, rating: null, status: 'SHOWING', synopsis: '' }
   dialog.visible = true
 }
-
 async function save() {
+  if (dialog.saving) return
   await formRef.value.validate()
   dialog.saving = true
   try {
@@ -168,30 +169,40 @@ async function save() {
       ElMessage.success('新增成功')
     }
     dialog.visible = false
-    load()
+    await load()
   } finally {
     dialog.saving = false
   }
 }
-
 async function toggleStatus(row) {
+  if (isPending(row.id)) return
   const next = row.status === 'OFF' ? 'SHOWING' : 'OFF'
-  await adminUpdateMovieStatus(row.id, next)
-  ElMessage.success(next === 'OFF' ? '已下架' : '已上架')
-  load()
+  setPending(row.id, true)
+  try {
+    await adminUpdateMovieStatus(row.id, next)
+    ElMessage.success(next === 'OFF' ? '已下架' : '已上架')
+  } catch {
+    // 拦截器已提示，finally 刷新状态
+  } finally {
+    setPending(row.id, false)
+    await load()
+  }
 }
-
 async function remove(row) {
+  if (isPending(row.id)) return
+  setPending(row.id, true)
   try {
     await adminDeleteMovie(row.id)
     ElMessage.success('删除成功')
-    load()
   } catch {
-    // 失败消息（如存在有效排期/订单）由 axios 拦截器统一提示
+    // 拦截器已提示
+  } finally {
+    setPending(row.id, false)
+    await load()
   }
 }
-
 onMounted(() => load())
+onBeforeUnmount(() => requests.invalidate())
 </script>
 
 <style scoped>

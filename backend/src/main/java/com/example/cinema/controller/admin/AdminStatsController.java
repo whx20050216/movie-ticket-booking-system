@@ -1,5 +1,6 @@
 package com.example.cinema.controller.admin;
 
+import com.example.cinema.common.BizException;
 import com.example.cinema.common.R;
 import com.example.cinema.dto.SalesStatsView;
 import com.example.cinema.service.StatsService;
@@ -29,6 +30,12 @@ public class AdminStatsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         LocalDate end = endDate != null ? endDate : LocalDate.now();
         LocalDate start = startDate != null ? startDate : end.minusDays(29);
+        if (start.isAfter(end)) {
+            throw BizException.of(400, "开始日期不能晚于结束日期");
+        }
+        if (java.time.temporal.ChronoUnit.DAYS.between(start, end) >= 90) {
+            throw BizException.of(400, "统计日期跨度不能超过 90 天");
+        }
         return R.ok(statsService.sales(start, end));
     }
 }

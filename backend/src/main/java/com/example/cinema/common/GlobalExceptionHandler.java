@@ -15,11 +15,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /** 注册并发重名：唯一索引冲突转为 409（DOC-003 §3.1） */
     @ExceptionHandler(DuplicateKeyException.class)
     public R<Void> handleDuplicateKey(DuplicateKeyException e) {
         log.warn("唯一键冲突: {}", e.getMessage());
-        return R.error(409, "用户名已存在");
+        return R.error(409, "数据已存在或发生冲突，请刷新后重试");
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})

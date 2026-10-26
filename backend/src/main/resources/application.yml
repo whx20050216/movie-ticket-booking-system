@@ -26,3 +26,10 @@ cinema:
   admin:
     username: ${CINEMA_ADMIN_USERNAME:admin}
     password: ${CINEMA_ADMIN_PASSWORD:}
+  order:
+    max-pending-seats: ${CINEMA_ORDER_MAX_PENDING_SEATS:6}
+    max-pending-orders: ${CINEMA_ORDER_MAX_PENDING_ORDERS:2}
+    expire-batch-size: ${CINEMA_ORDER_EXPIRE_BATCH_SIZE:200}
+    expire-max-per-run: ${CINEMA_ORDER_EXPIRE_MAX_PER_RUN:1000}
+  poster:
+    allowed-hosts: ${CINEMA_POSTER_ALLOWED_HOSTS:picsum.photos}

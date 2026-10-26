@@ -50,9 +50,12 @@
               <button
                 v-for="c in seatMap.cols"
                 :key="c"
+                type="button"
                 class="seat"
                 :class="seatClass(r, c)"
-                :disabled="!isAvailable(r, c)"
+                :aria-label="seatLabel(r, c)"
+                :aria-pressed="isSelected(r, c)"
+                :disabled="!isAvailable(r, c) || recommending !== 0 || submitting"
                 @click="toggleSeat(r, c)"
               >{{ c }}</button>
             </div>
@@ -72,7 +75,7 @@
               <el-tag
                 v-for="s in selected"
                 :key="`${s.row}-${s.col}`"
-                closable
+                :closable="recommending === 0 && !submitting"
                 @close="toggleSeat(s.row, s.col)"
               >{{ s.row }}排{{ s.col }}座</el-tag>
             </template>
@@ -83,7 +86,7 @@
             <el-button
               type="primary"
               size="large"
-              :disabled="!selected.length"
+              :disabled="!selected.length || recommending !== 0 || submitting"
               :loading="submitting"
               @click="submitOrder"
             >确认下单</el-button>
@@ -95,18 +98,19 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElMessage, ElMessageBox, ElResult, ElTag } from 'element-plus'
 import { getSeatMap, createOrder, recommendSeats } from '../../api/order'
 import { useUserStore } from '../../stores/user'
+import { createLatestRequest } from '../../utils/latestRequest'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const scheduleId = route.params.scheduleId
-const info = route.query
-
+const mapRequests = createLatestRequest()
+const recommendRequests = createLatestRequest()
+const info = computed(() => route.query)
 const MAX_SEATS = 6
 
 const loading = ref(false)
@@ -116,35 +120,28 @@ const selected = ref([])
 const submitting = ref(false)
 const recommending = ref(0)
 const recCount = ref(0)
-
 const unitPrice = computed(() => Number(seatMap.value?.price ?? 0).toFixed(2))
 const totalPrice = computed(() => (Number(seatMap.value?.price ?? 0) * selected.value.length).toFixed(2))
-
-/** 座位状态索引：key = "row-col" */
 const statusMap = computed(() => {
   const map = new Map()
-  for (const s of seatMap.value?.seats || []) {
-    map.set(`${s.row}-${s.col}`, s.status)
-  }
+  for (const s of seatMap.value?.seats || []) map.set(`${s.row}-${s.col}`, s.status)
   return map
 })
-
-function isAvailable(r, c) {
-  return statusMap.value.get(`${r}-${c}`) === 'AVAILABLE'
-}
-
+function isAvailable(r, c) { return statusMap.value.get(`${r}-${c}`) === 'AVAILABLE' }
+function isSelected(r, c) { return selected.value.some((s) => s.row === r && s.col === c) }
 function seatClass(r, c) {
-  const key = `${r}-${c}`
-  if (selected.value.some((s) => s.row === r && s.col === c)) return 'selected'
-  const status = statusMap.value.get(key)
+  if (isSelected(r, c)) return 'selected'
+  const status = statusMap.value.get(`${r}-${c}`)
   if (status === 'LOCKED') return 'locked'
   if (status === 'SOLD') return 'sold'
   return 'available'
 }
-
-/** 点击选座 / 再点取消（最多 6 个，DOC-003 §6 座位图约定） */
+function seatLabel(r, c) {
+  const status = isSelected(r, c) ? '已选' : ({ AVAILABLE: '可选', LOCKED: '锁定', SOLD: '已售' }[statusMap.value.get(`${r}-${c}`)] || '不可用')
+  return `${r}排${c}座，${status}`
+}
 function toggleSeat(r, c) {
-  if (!isAvailable(r, c)) return
+  if (recommending.value || submitting.value || !isAvailable(r, c)) return
   const idx = selected.value.findIndex((s) => s.row === r && s.col === c)
   if (idx >= 0) {
     selected.value.splice(idx, 1)
@@ -157,83 +154,103 @@ function toggleSeat(r, c) {
   }
 }
 
-/** F13 智能推荐：清空当前已选并高亮推荐连座（可再手动调整后下单）。
- *  交互（任务卡08 §2.3）：再点当前高亮按钮 = 取消全部已选并熄灭高亮；
- *  点不同人数 = 重选；手动调整后再点原按钮 = 重新推荐。 */
 async function recommend(n) {
+  if (recommending.value || submitting.value) return
   if (recCount.value === n) {
     selected.value = []
     recCount.value = 0
     return
   }
+  const requestId = recommendRequests.next()
+  const id = route.params.scheduleId
   recommending.value = n
   try {
-    const res = await recommendSeats({ scheduleId: Number(scheduleId), count: n })
+    const res = await recommendSeats({ scheduleId: Number(id), count: n })
+    if (!recommendRequests.isLatest(requestId) || id !== route.params.scheduleId) return
     selected.value = res.data.map((s) => ({ row: s.row, col: s.col }))
     recCount.value = n
   } catch {
-    // 409"该场次暂无连座，请手动选择"由响应拦截器统一提示
+    // 无连座等提示由响应拦截器统一展示
   } finally {
-    recommending.value = 0
+    if (recommendRequests.isLatest(requestId)) recommending.value = 0
   }
 }
 
 async function loadSeatMap() {
+  const requestId = mapRequests.next()
+  const id = route.params.scheduleId
   loading.value = true
+  error.value = false
   try {
-    const res = await getSeatMap(scheduleId)
+    const res = await getSeatMap(id)
+    if (!mapRequests.isLatest(requestId) || id !== route.params.scheduleId) return
     seatMap.value = res.data
-  } catch {
-    error.value = true
+  } catch (e) {
+    if (mapRequests.isLatest(requestId)) {
+      seatMap.value = null
+      error.value = true
+    }
   } finally {
-    loading.value = false
+    if (mapRequests.isLatest(requestId)) loading.value = false
   }
 }
 
-/** 确认下单 F7 → 跳转支付页（金额由后端计算，前端不传；支付页自行拉取订单详情） */
 async function submitOrder() {
+  if (submitting.value || recommending.value || !selected.value.length) return
   submitting.value = true
+  const id = route.params.scheduleId
   try {
     const res = await createOrder({
-      scheduleId: Number(scheduleId),
+      scheduleId: Number(id),
       seats: selected.value.map((s) => ({ row: s.row, col: s.col }))
     })
     router.push(`/pay/${res.data.orderId}`)
   } catch {
-    // 409 等错误由响应拦截器统一提示；座位状态可能已变化，刷新座位图
-    selected.value = []
-    loadSeatMap()
+    if (id === route.params.scheduleId) {
+      selected.value = []
+      recCount.value = 0
+      await loadSeatMap()
+    }
   } finally {
     submitting.value = false
   }
 }
 
-/** 返回上一级（详情页）；已进入支付流程（有已选座位）时返回前确认（DOC-003 v1.3.6 §5） */
 async function goBack() {
   if (selected.value.length > 0) {
     try {
       await ElMessageBox.confirm('返回后将丢失当前已选座位，确定返回吗？', '返回确认', {
-        type: 'warning',
-        confirmButtonText: '确定返回',
-        cancelButtonText: '继续选座'
+        type: 'warning', confirmButtonText: '确定返回', cancelButtonText: '继续选座'
       })
     } catch {
       return
     }
   }
-  if (info.movieId) {
-    router.push({ path: `/movie/${info.movieId}`, query: { date: info.date } })
+  if (info.value.movieId) {
+    router.push({ path: `/movie/${info.value.movieId}`, query: { date: info.value.date } })
   } else {
     router.push('/')
   }
 }
-
 function handleLogout() {
   userStore.logout()
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 
-onMounted(loadSeatMap)
+watch(() => route.params.scheduleId, () => {
+  mapRequests.invalidate()
+  recommendRequests.invalidate()
+  seatMap.value = null
+  selected.value = []
+  recCount.value = 0
+  recommending.value = 0
+  submitting.value = false
+  loadSeatMap()
+}, { immediate: true })
+onBeforeUnmount(() => {
+  mapRequests.invalidate()
+  recommendRequests.invalidate()
+})
 </script>
 
 <style scoped>
@@ -283,6 +300,10 @@ onMounted(loadSeatMap)
   border-radius: var(--radius-l);
   padding: 28px 24px 36px;
   background: var(--seat-stage-gradient);
+  overflow-x: auto;
+}
+.seat-area {
+  min-width: max-content;
 }
 .recommend-bar {
   display: flex;

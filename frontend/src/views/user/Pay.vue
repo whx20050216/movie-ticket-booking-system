@@ -59,12 +59,13 @@
               v-if="order.status === 'PENDING'"
               type="primary"
               size="large"
-              :disabled="expired"
+              :disabled="expired || acting"
+              :loading="acting"
               @click="handlePay"
             >{{ expired ? '订单已超时' : '模拟支付' }}</el-button>
             <el-button size="large" :disabled="acting" @click="handleCancel">取消订单</el-button>
           </div>
-          <p class="tip">超时未支付订单将由系统自动关单并释放座位（倒计时基于 expireTime 本地计算）</p>
+          <p class="tip">超时未支付订单将由系统自动关单并释放座位（倒计时以服务端剩余时间为准）</p>
         </el-card>
       </template>
 
@@ -79,36 +80,32 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElCard, ElDialog, ElMessage, ElMessageBox, ElResult, ElTag } from 'element-plus'
 import { getOrder, payOrder, cancelOrder } from '../../api/order'
 import { useUserStore } from '../../stores/user'
+import { createLatestRequest } from '../../utils/latestRequest'
+import { createCountdown, formatCountdown } from '../../utils/countdown'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const orderId = route.params.orderId
+const requests = createLatestRequest()
+const countdown = createCountdown(0)
 
 const loading = ref(false)
 const errorTitle = ref('')
 const errorSub = ref('')
 const order = ref(null)
-const expired = ref(false)
 const paid = ref(false)
 const acting = ref(false)
-
-let timer = null
 const remaining = ref(0)
+let timer = null
+let expiryVerified = false
 
-const countdownText = computed(() => {
-  if (expired.value || remaining.value <= 0) return '00:00'
-  const m = Math.floor(remaining.value / 60)
-  const s = remaining.value % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-})
-
-/** 状态横幅（status≠PENDING 时展示对应状态页） */
+const expired = computed(() => order.value?.status === 'PENDING' && remaining.value <= 0)
+const countdownText = computed(() => formatCountdown(remaining.value))
 const stateBanner = computed(() => {
   switch (order.value?.status) {
     case 'PAID':
@@ -122,31 +119,45 @@ const stateBanner = computed(() => {
   }
 })
 
-/** 基于 expireTime 的本地倒计时（DOC-003 §6）；超时后以服务端状态为准（兜底 F9） */
-function startCountdown(expireTime) {
-  const end = new Date(expireTime).getTime()
-  const tick = () => {
-    remaining.value = Math.max(0, Math.floor((end - Date.now()) / 1000))
-    if (remaining.value <= 0) {
-      expired.value = true
-      clearInterval(timer)
-    }
-  }
-  tick()
-  timer = setInterval(tick, 1000)
+function stopCountdown() {
+  clearInterval(timer)
+  timer = null
 }
 
-/** 加载订单详情（修复项①：不再依赖 query/sessionStorage 透传，刷新/直达 URL 均正常） */
-async function loadOrder() {
-  loading.value = true
+function startCountdown(seconds) {
+  stopCountdown()
+  countdown.reset(seconds)
+  remaining.value = countdown.remaining()
+  if (remaining.value <= 0) return
+  timer = setInterval(() => {
+    remaining.value = countdown.remaining()
+    if (remaining.value <= 0) {
+      stopCountdown()
+      if (!expiryVerified) {
+        expiryVerified = true
+        loadOrder(true)
+      }
+    }
+  }, 1000)
+}
+
+async function loadOrder(silent = false) {
+  const requestId = requests.next()
+  const id = route.params.orderId
+  if (!silent) loading.value = true
   errorTitle.value = ''
   try {
-    const res = await getOrder(orderId)
+    const res = await getOrder(id)
+    if (!requests.isLatest(requestId) || id !== route.params.orderId) return
     order.value = res.data
     if (res.data.status === 'PENDING') {
-      startCountdown(res.data.expireTime)
+      startCountdown(res.data.payRemainingSeconds)
+    } else {
+      stopCountdown()
+      remaining.value = 0
     }
   } catch (e) {
+    if (!requests.isLatest(requestId)) return
     const code = e?.code ?? e?.response?.data?.code
     if (code === 403) {
       errorTitle.value = '无权查看该订单'
@@ -159,74 +170,60 @@ async function loadOrder() {
       errorSub.value = '请稍后重试'
     }
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
 
-/** F8 模拟支付：409（重复支付/他人订单/已超时）由响应拦截器统一提示具体原因 */
 async function handlePay() {
+  if (acting.value || expired.value || order.value?.status !== 'PENDING') return
   acting.value = true
   try {
-    await payOrder(orderId)
+    await payOrder(route.params.orderId)
+    order.value.status = 'PAID'
     paid.value = true
-    clearInterval(timer)
-  } catch {
-    if (remaining.value <= 0) expired.value = true
+    stopCountdown()
+  } catch (e) {
+    if ((e?.code ?? e?.response?.data?.code) === 409) await loadOrder(true)
   } finally {
     acting.value = false
   }
 }
 
-/**
- * 取消按钮置灰/提示逻辑基于后端 status（修复项③）：
- * 待支付可取消；已支付提示走退票；已取消提示无需重复操作。
- */
 async function handleCancel() {
+  if (acting.value) return
   const status = order.value?.status
-  if (status === 'PAID') {
-    ElMessage.warning('已支付订单不可取消，如需退款请走退票')
-    return
-  }
-  if (status === 'CANCELLED') {
-    ElMessage.info('订单已取消，无需重复操作')
-    return
-  }
-  if (status === 'REFUNDED') {
-    ElMessage.info('订单已退票，无需取消')
-    return
-  }
+  if (status === 'PAID') return ElMessage.warning('已支付订单不可取消，如需退款请走退票')
+  if (status === 'CANCELLED') return ElMessage.info('订单已取消，无需重复操作')
+  if (status === 'REFUNDED') return ElMessage.info('订单已退票，无需取消')
   try {
     await ElMessageBox.confirm('取消后座位将被释放，确定取消该订单吗？', '取消订单', {
-      type: 'warning',
-      confirmButtonText: '确定取消',
-      cancelButtonText: '再想想'
+      type: 'warning', confirmButtonText: '确定取消', cancelButtonText: '再想想'
     })
   } catch {
     return
   }
+  if (acting.value) return
   acting.value = true
   try {
-    await cancelOrder(orderId)
+    await cancelOrder(route.params.orderId)
     ElMessage.success('订单已取消，座位已释放')
-    clearInterval(timer)
-    await loadOrder()
-  } catch {
-    // 拦截器已提示（如状态已被 F9 变更）
+    await loadOrder(true)
+  } catch (e) {
+    if ((e?.code ?? e?.response?.data?.code) === 409) await loadOrder(true)
   } finally {
     acting.value = false
   }
 }
 
-/** 返回上一级（订单列表）；支付流程页返回前需确认（DOC-003 v1.3.6 §5） */
 async function goBack() {
-  try {
-    await ElMessageBox.confirm('订单仍在支付倒计时，确定返回"我的订单"吗？', '返回确认', {
-      type: 'warning',
-      confirmButtonText: '确定返回',
-      cancelButtonText: '继续支付'
-    })
-  } catch {
-    return
+  if (order.value?.status === 'PENDING') {
+    try {
+      await ElMessageBox.confirm('订单仍在支付倒计时，确定返回"我的订单"吗？', '返回确认', {
+        type: 'warning', confirmButtonText: '确定返回', cancelButtonText: '继续支付'
+      })
+    } catch {
+      return
+    }
   }
   router.push('/orders')
 }
@@ -236,8 +233,21 @@ function handleLogout() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 
-onMounted(loadOrder)
-onBeforeUnmount(() => clearInterval(timer))
+watch(() => route.params.orderId, () => {
+  requests.invalidate()
+  stopCountdown()
+  order.value = null
+  paid.value = false
+  acting.value = false
+  remaining.value = 0
+  expiryVerified = false
+  loadOrder()
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  requests.invalidate()
+  stopCountdown()
+})
 </script>
 
 <style scoped>

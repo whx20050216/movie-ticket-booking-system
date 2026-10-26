@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -52,5 +53,6 @@ public class MovieSaveRequest {
 
     /** UPCOMING / SHOWING / OFF */
     @NotBlank(message = "状态不能为空")
+    @Pattern(regexp = "UPCOMING|SHOWING|OFF", message = "状态值不合法")
     private String status;
 }

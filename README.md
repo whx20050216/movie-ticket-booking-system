@@ -35,7 +35,7 @@ cinema-booking/
 或先用任意客户端登录后执行 `source sql/cinema.sql`。
 脚本仅用于全新创建 `cinema`（utf8mb4）；如果数据库已存在会立即失败，不会清空或修改现有数据。初始化包含 7 张表 + 11 部电影、2 个影厅、未来 7 天共 49 个场次及全部座位行，不创建登录用户或历史演示订单。
 
-已有 P1 数据库升级时，先备份，再仅执行一次 `sql/p2_migration.sql`；不要对已有库执行全新初始化脚本。迁移会检查孤儿引用与重复订单座位，发现异常会停止；约束或索引已存在时也不要重复执行。升级后重启后端，旧 JWT 会失效，用户需重新登录。
+已有 P1 数据库升级时，先备份，再仅执行一次 `sql/p2_migration.sql`；不要对已有库执行全新初始化脚本。迁移会检查孤儿引用与重复订单座位，发现异常会停止；约束或索引已存在时也不要重复执行。升级后重启后端，旧 JWT 会失效，用户需重新登录。P2 数据库再按后文说明执行一次 `sql/p3_migration.sql`。
 
 为后端创建最小权限账号（将示例密码替换为自己的随机密码）：
 
@@ -73,6 +73,8 @@ cd frontend
 npm install     # 首次运行需要
 npm run dev
 ```
+
+如果 5173 被占用，Vite 会自动尝试后续端口；此时需将终端显示的实际前端源加入 `CINEMA_CORS_ALLOWED_ORIGINS` 并重启后端，否则浏览器会拒绝跨域请求。
 
 ### 4. 访问
 
@@ -120,6 +122,58 @@ npm run dev
 | 前端 | Vue / Vite / Element Plus / Pinia / Vue Router / Axios / ECharts | 3.5 / 8.3 / 2.14 / 2.3 / 4.6 / 1.20 / 6.1 |
 | 测试 | JUnit + Mockito / Vitest + jsdom | `./mvnw test` / `npm test` |
 
+## 当前业务规则与运维配置
+
+- `SHOWING`、`UPCOMING` 均可售；`OFF` 立即关闭详情、座位图、推荐和下单，历史订单状态不变。
+- 同一用户同一排期最多 6 个 PENDING 座位、2 笔 PENDING 订单，可用 `CINEMA_ORDER_MAX_PENDING_SEATS`、`CINEMA_ORDER_MAX_PENDING_ORDERS` 调整。
+- 超时关单按主键游标每批 200、每轮最多 1000，可用 `CINEMA_ORDER_EXPIRE_BATCH_SIZE`、`CINEMA_ORDER_EXPIRE_MAX_PER_RUN` 调整。
+- 销售统计默认近 30 天，最多查询连续 90 天，直接由 SQL 聚合。
+- 海报默认仅允许 `https://picsum.photos`；用逗号分隔的 `CINEMA_POSTER_ALLOWED_HOSTS` 配置白名单，前端不发送 Referer。
+- 支付和退票按钮根据服务端剩余秒数显示，不以浏览器本地时间作为业务判断依据。
+
+已有 P2 数据库升级 P3 时，先备份，再仅执行一次 `sql/p3_migration.sql`，将超时扫描索引升级为 `(status, expire_time, id)`。不要重复执行迁移，也不要对已有库运行全新初始化脚本。
+
+## 生产部署
+
+1. 在 `frontend/` 执行 `npm ci && npm run build`，用 Nginx 托管 `dist/`；Vite 的开发代理不会随构建产物部署。
+2. 前后端保持同源，由 Nginx 将 `/api/` 转发到后端，并为 Vue HTML5 history 配置 SPA fallback：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name cinema.example.com;
+    # ssl_certificate / ssl_certificate_key 使用正式证书，HTTP 统一跳转 HTTPS。
+    root /srv/cinema/dist;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https://picsum.photos; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+}
+```
+
+3. JVM、MySQL 连接和业务展示统一使用 `Asia/Shanghai`。启动 JVM 时设置 `-Duser.timezone=Asia/Shanghai`，数据库连接保留 `serverTimezone=Asia/Shanghai`；容器和宿主机也要核对该时区。
+4. 数据库账号仅授予业务库所需权限，JWT、数据库和管理员密码通过部署环境的密钥系统注入，不写入镜像或仓库。定期 `mysqldump` 备份并做恢复演练，升级前先备份。
+5. 多实例部署时在网关或共享存储中实施集中式登录限流；当前进程内限流只适用于单实例。订单条件更新和定时任务单笔事务可保留，但仍需监控重复调度日志与失败告警。
+6. 上线前在目标数据量下执行并发抢座、支付/关单、迁移回滚、备份恢复和性能验收；常规页面 ≤2 秒的指标必须同时记录数据量、实例配置、网络与测量方法。
+
+## 验证
+
+```bash
+cd backend && ./mvnw test && ./mvnw package
+cd frontend && npm test && npm run build && npm audit
+```
+
+另提供 `frontend/tests/browser_smoke.py`，使用 Playwright 和模拟 API 验证首页→详情→选座→下单→支付、防重入、动态路由及移动端布局；该测试不替代真实 MySQL 并发和生产环境验收。
+
 ## 设计文档
 
-见 `docs/`：决策记录、需求规格说明书（DOC-001）、概要设计说明书（DOC-002）、详细设计说明书（DOC-003）、数据库设计说明书（DOC-004），以及各批次任务卡。
+见 `docs/`：决策记录、需求规格说明书（DOC-001）、概要设计说明书（DOC-002）、详细设计说明书（DOC-003）、数据库设计说明书（DOC-004），以及各批次任务卡。任务卡保留原始实施记录；与现行代码或文档不一致处，以各卡顶部的当前说明为准。

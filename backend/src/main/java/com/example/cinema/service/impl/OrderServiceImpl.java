@@ -1,11 +1,12 @@
 package com.example.cinema.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.cinema.common.BizException;
+import com.example.cinema.common.MovieSaleStatus;
 import com.example.cinema.common.PageResult;
+import com.example.cinema.config.OrderProperties;
 import com.example.cinema.dto.AdminOrderView;
 import com.example.cinema.dto.OrderCreateRequest;
 import com.example.cinema.dto.OrderCreateResult;
@@ -29,6 +30,7 @@ import com.example.cinema.mapper.ScheduleSeatMapper;
 import com.example.cinema.mapper.UserMapper;
 import com.example.cinema.service.OrderService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,17 +38,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
@@ -62,6 +64,7 @@ public class OrderServiceImpl implements OrderService {
     private final HallMapper hallMapper;
     private final UserMapper userMapper;
     private final TransactionTemplate transactionTemplate;
+    private final OrderProperties orderProperties;
 
     // ------------------------------------------------------------------
     // F7 下单锁座（DOC-003 §4.1 逐步照做）
@@ -73,8 +76,9 @@ public class OrderServiceImpl implements OrderService {
         // 第 2 步 前置校验：座位数 1~6、坐标去重，否则 400 且不加锁
         List<SeatCoord> coords = validateAndSort(request.getSeats());
 
-        // 先锁排期，与换厅/删除串行化，再按坐标顺序锁座位
+        // 排期锁同时串行化同场用户额度校验、电影下架和座位写入
         Schedule schedule = requireValidSchedule(request.getScheduleId());
+        checkUserQuota(userId, request.getScheduleId(), coords.size());
         List<ScheduleSeat> lockedSeats = new ArrayList<>(coords.size());
         for (SeatCoord c : coords) {
             ScheduleSeat seat = scheduleSeatMapper.selectForUpdate(
@@ -127,6 +131,7 @@ public class OrderServiceImpl implements OrderService {
         result.setOrderNo(order.getOrderNo());
         result.setTotalPrice(order.getTotalPrice());
         result.setExpireTime(expireTime);
+        result.setPayRemainingSeconds(Math.max(0, Duration.between(now, expireTime).toSeconds()));
         return result;
     }
 
@@ -226,17 +231,29 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public int expireOverdueOrders() {
-        // 第 1 步：先查出候选订单（MySQL UPDATE 不返回行 id，必须"先查后逐单改"）
-        List<Order> candidates = orderMapper.selectList(new QueryWrapper<Order>()
-                .select("id", "schedule_id")
-                .eq("status", "PENDING")
-                .apply("expire_time < NOW()"));
-
         int cancelled = 0;
-        for (Order candidate : candidates) {
-            // 第 2/3 步：逐单条件 UPDATE（影响行数=1 才释放座位），每单的事务内完成状态变更与座位释放
-            if (expireOne(candidate.getId(), candidate.getScheduleId())) {
-                cancelled++;
+        int processed = 0;
+        long lastId = 0;
+        int maxPerRun = Math.max(1, orderProperties.getExpireMaxPerRun());
+        while (processed < maxPerRun) {
+            int limit = Math.min(Math.max(1, orderProperties.getExpireBatchSize()), maxPerRun - processed);
+            List<Order> candidates = orderMapper.selectOverdueBatch(lastId, limit);
+            if (candidates.isEmpty()) {
+                break;
+            }
+            for (Order candidate : candidates) {
+                lastId = candidate.getId();
+                try {
+                    if (expireOne(candidate.getId(), candidate.getScheduleId())) {
+                        cancelled++;
+                    }
+                } catch (Exception e) {
+                    log.error("超时关单失败，继续处理后续订单: orderId={}", candidate.getId(), e);
+                }
+            }
+            processed += candidates.size();
+            if (candidates.size() < limit) {
+                break;
             }
         }
         return cancelled;
@@ -434,7 +451,6 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toList());
     }
 
-    /** 锁定场次并校验：status=1、show_date + start_time 晚于当前时间 */
     private Schedule requireValidSchedule(Long scheduleId) {
         Schedule schedule = scheduleMapper.selectByIdForUpdate(scheduleId);
         if (schedule == null) {
@@ -443,11 +459,31 @@ public class OrderServiceImpl implements OrderService {
         if (schedule.getStatus() == null || schedule.getStatus() != 1) {
             throw BizException.of(409, "场次已取消");
         }
+        MovieSaleStatus.requireSaleable(movieMapper.selectByIdForUpdate(schedule.getMovieId()));
         LocalDateTime showTime = schedule.getShowDate().atTime(schedule.getStartTime());
         if (!showTime.isAfter(LocalDateTime.now())) {
             throw BizException.of(409, "场次已开场");
         }
         return schedule;
+    }
+
+    private void checkUserQuota(Long userId, Long scheduleId, int newSeatCount) {
+        long pendingOrders = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
+                .eq(Order::getUserId, userId)
+                .eq(Order::getScheduleId, scheduleId)
+                .eq(Order::getStatus, "PENDING"));
+        if (pendingOrders >= orderProperties.getMaxPendingOrders()) {
+            log.warn("用户待支付订单额度已满: userId={}, scheduleId={}, pendingOrders={}",
+                    userId, scheduleId, pendingOrders);
+            throw BizException.of(409, "该场次待支付订单过多，请先支付或取消");
+        }
+        long pendingSeats = orderMapper.countPendingSeats(userId, scheduleId);
+        if (pendingSeats + newSeatCount > orderProperties.getMaxPendingSeats()) {
+            log.warn("用户锁座额度已满: userId={}, scheduleId={}, pendingSeats={}, requested={}",
+                    userId, scheduleId, pendingSeats, newSeatCount);
+            throw BizException.of(409, "该场次待支付座位最多 " + orderProperties.getMaxPendingSeats()
+                    + " 个，请先支付或取消");
+        }
     }
 
     /** 取消/关单必须释放全部 LOCKED 座位，否则回滚订单状态 */
@@ -536,6 +572,12 @@ public class OrderServiceImpl implements OrderService {
         view.setStatus(order.getStatus());
         view.setExpireTime(order.getExpireTime());
         view.setCreateTime(order.getCreateTime());
+        LocalDateTime now = LocalDateTime.now();
+        view.setPayRemainingSeconds("PENDING".equals(order.getStatus())
+                ? Math.max(0, Duration.between(now, order.getExpireTime()).toSeconds()) : 0);
+        view.setRefundRemainingSeconds("PAID".equals(order.getStatus()) && schedule != null
+                ? Math.max(0, Duration.between(now,
+                        schedule.getShowDate().atTime(schedule.getStartTime()).minusHours(2)).toSeconds()) : 0);
         return view;
     }
 
@@ -595,10 +637,7 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.groupingBy(OrderItem::getOrderId));
     }
 
-    /** 订单号：时间戳（毫秒）+ 4 位随机数，VARCHAR(32) 内 */
     private String generateOrderNo() {
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"));
-        int random = ThreadLocalRandom.current().nextInt(1000, 10000);
-        return "CB" + timestamp + random;
+        return UUID.randomUUID().toString().replace("-", "");
     }
 }

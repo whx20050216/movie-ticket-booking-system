@@ -1,11 +1,9 @@
 <template>
-  <!-- 单根节点：App.vue 的 <transition mode="out-in"> 要求路由组件只有一个根元素，
-       多根（fragment）会导致离开过渡不完成而白屏 -->
   <div class="detail-page">
-    <!-- 404 提示：电影不存在或已下架（DOC-003 §3.2） -->
-    <el-result v-if="notFound" icon="warning" title="404" sub-title="电影不存在或已下架">
+    <el-result v-if="errorTitle" icon="warning" :title="errorTitle" :sub-title="errorSub">
       <template #extra>
-        <el-button type="primary" @click="router.push('/')">返回首页</el-button>
+        <el-button v-if="errorTitle !== '404'" type="primary" @click="loadMovie">重试</el-button>
+        <el-button @click="router.push('/')">返回首页</el-button>
       </template>
     </el-result>
 
@@ -28,7 +26,7 @@
       <template v-if="movie">
         <div class="info-block">
           <div class="poster-wrap">
-            <el-image :src="movie.poster" fit="cover" class="poster">
+            <el-image :src="movie.poster" fit="cover" class="poster" referrerpolicy="no-referrer">
               <template #error>
                 <div class="poster-fallback">暂无海报</div>
               </template>
@@ -84,15 +82,7 @@
           </el-table-column>
           <el-table-column label="操作">
             <template #default="{ row }">
-              <!-- 已开场场次置灰不可点（兜底；后端只返回未开场场次） -->
-              <el-button
-                type="primary"
-                size="small"
-                :disabled="isStarted(row)"
-                @click="goSeat(row)"
-              >
-                {{ isStarted(row) ? '已开场' : '选座' }}
-              </el-button>
+              <el-button type="primary" size="small" @click="goSeat(row)">选座</el-button>
             </template>
           </el-table-column>
           <template #empty>当日暂无场次</template>
@@ -104,20 +94,23 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElButton, ElDatePicker, ElImage, ElOption, ElResult, ElSelect, ElTable, ElTableColumn } from 'element-plus'
 import { getMovie, getMovieSchedules } from '../../api/movie'
 import { useUserStore } from '../../stores/user'
+import { createLatestRequest } from '../../utils/latestRequest'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const movieId = route.params.id
+const movieRequests = createLatestRequest()
+const scheduleRequests = createLatestRequest()
 
 const movie = ref(null)
 const loading = ref(false)
-const notFound = ref(false)
-
+const errorTitle = ref('')
+const errorSub = ref('')
 const today = new Date()
 const selectedDate = ref(formatDate(today))
 const selectedHallId = ref(null)
@@ -131,16 +124,12 @@ function formatDate(d) {
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
 }
-
-/** 可选范围：今天起 7 天（与初始数据范围一致） */
 function disabledDate(d) {
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   const t1 = new Date(t0)
   t1.setDate(t1.getDate() + 7)
   return d < t0 || d >= t1
 }
-
-/** 影厅筛选项由当日全部场次推导（切换日期时不受当前筛选影响） */
 const hallOptions = computed(() => {
   const map = new Map()
   for (const s of allSchedules.value) {
@@ -149,74 +138,78 @@ const hallOptions = computed(() => {
   return [...map.values()]
 })
 
-/** 已开场判定（本地兜底）：所选日期 + 开场时间 不晚于当前时刻 */
-function isStarted(schedule) {
-  const start = new Date(`${selectedDate.value}T${schedule.startTime}:00`)
-  return start.getTime() <= Date.now()
-}
-
 async function loadMovie() {
+  const requestId = movieRequests.next()
+  const id = route.params.id
   loading.value = true
+  errorTitle.value = ''
   try {
-    const res = await getMovie(movieId)
+    const res = await getMovie(id)
+    if (!movieRequests.isLatest(requestId) || id !== route.params.id) return
     movie.value = res.data
-  } catch {
-    notFound.value = true
+  } catch (e) {
+    if (!movieRequests.isLatest(requestId)) return
+    const code = e?.code ?? e?.response?.data?.code
+    errorTitle.value = code === 404 ? '404' : '电影加载失败'
+    errorSub.value = code === 404 ? '电影不存在或已下架' : '网络或服务异常，请稍后重试'
+    movie.value = null
   } finally {
-    loading.value = false
+    if (movieRequests.isLatest(requestId)) loading.value = false
   }
 }
 
 async function loadSchedules() {
+  const requestId = scheduleRequests.next()
+  const id = route.params.id
   scheduleLoading.value = true
   try {
-    // 影厅筛选在前端按影厅名过滤（等价效果，不新增接口）
-    const res = await getMovieSchedules(movieId, { date: selectedDate.value })
+    const res = await getMovieSchedules(id, { date: selectedDate.value })
+    if (!scheduleRequests.isLatest(requestId) || id !== route.params.id) return
     allSchedules.value = res.data
     schedules.value = selectedHallId.value
       ? res.data.filter((s) => s.hallName === selectedHallId.value)
       : res.data
   } finally {
-    scheduleLoading.value = false
+    if (scheduleRequests.isLatest(requestId)) scheduleLoading.value = false
   }
 }
 
-/** 选座：未登录跳 /login?redirect=/seat/{scheduleId}（登录后回跳）；场次信息经 query 传给选座页 */
+function loadPage() {
+  movieRequests.invalidate()
+  scheduleRequests.invalidate()
+  movie.value = null
+  schedules.value = []
+  allSchedules.value = []
+  selectedHallId.value = null
+  selectedDate.value = route.query.date ? String(route.query.date) : formatDate(today)
+  loadMovie()
+  loadSchedules()
+}
 function goSeat(schedule) {
   const target = `/seat/${schedule.scheduleId}`
   if (!userStore.isLogin) {
     router.push({ path: '/login', query: { redirect: target } })
   } else {
-    router.push({
-      path: target,
-      query: {
-        movieId,
-        title: movie.value?.title || '',
-        date: selectedDate.value,
-        time: schedule.startTime,
-        hall: schedule.hallName,
-        price: schedule.price
-      }
-    })
+    router.push({ path: target, query: {
+      movieId: route.params.id,
+      title: movie.value?.title || '',
+      date: selectedDate.value,
+      time: schedule.startTime,
+      hall: schedule.hallName,
+      price: schedule.price
+    } })
   }
 }
-
-function goLogin() {
-  router.push({ path: '/login', query: { redirect: route.fullPath } })
-}
-
+function goLogin() { router.push({ path: '/login', query: { redirect: route.fullPath } }) }
 function handleLogout() {
   userStore.logout()
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 
-onMounted(() => {
-  // 选座页返回时携带原场次上下文（DOC-003 v1.3.6 §5）：恢复所选日期
-  if (route.query.date) {
-    selectedDate.value = String(route.query.date)
-  }
-  loadMovie()
-  loadSchedules()
+watch(() => route.params.id, loadPage, { immediate: true })
+onBeforeUnmount(() => {
+  movieRequests.invalidate()
+  scheduleRequests.invalidate()
 })
 </script>
 

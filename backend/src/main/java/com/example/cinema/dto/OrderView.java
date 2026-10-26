@@ -38,4 +38,8 @@ public class OrderView {
     private LocalDateTime expireTime;
 
     private LocalDateTime createTime;
+
+    private long payRemainingSeconds;
+
+    private long refundRemainingSeconds;
 }

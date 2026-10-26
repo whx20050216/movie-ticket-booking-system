@@ -30,6 +30,7 @@
 
 <script setup>
 import { useRoute, useRouter } from 'vue-router'
+import { ElAside, ElButton, ElContainer, ElHeader, ElMain, ElMenu, ElMenuItem } from 'element-plus'
 import { useUserStore } from '../../stores/user'
 
 const route = useRoute()
@@ -81,5 +82,40 @@ function handleLogout() {
 }
 .main {
   background: var(--bg-page);
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .admin-layout {
+    display: block;
+  }
+  .aside {
+    width: 100% !important;
+    overflow-x: auto;
+  }
+  .logo {
+    padding: 12px;
+  }
+  .aside :deep(.el-menu) {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+  }
+  .aside :deep(.el-menu-item) {
+    padding: 0 14px;
+  }
+  .header {
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .header .title {
+    font-size: 14px;
+  }
+  .main {
+    padding: 0;
+    overflow-x: auto;
+  }
 }
 </style>

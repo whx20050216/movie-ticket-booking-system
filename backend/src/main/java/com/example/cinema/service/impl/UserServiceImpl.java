@@ -16,6 +16,7 @@ import com.example.cinema.service.LoginAttemptService;
 import com.example.cinema.service.UserService;
 import com.example.cinema.utils.JwtUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,8 +50,11 @@ public class UserServiceImpl implements UserService {
         user.setRole("USER");
         user.setStatus(1);
         user.setTokenVersion(0L);
-        // 并发重名由 username 唯一索引兜底：DuplicateKeyException 由全局异常处理转为 409
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            throw BizException.of(409, "用户名已存在");
+        }
     }
 
     @Override

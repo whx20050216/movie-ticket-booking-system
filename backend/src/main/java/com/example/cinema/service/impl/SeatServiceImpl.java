@@ -2,6 +2,7 @@ package com.example.cinema.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.cinema.common.BizException;
+import com.example.cinema.common.MovieSaleStatus;
 import com.example.cinema.dto.SeatCoord;
 import com.example.cinema.dto.SeatMapView;
 import com.example.cinema.dto.SeatView;
@@ -9,6 +10,7 @@ import com.example.cinema.entity.Hall;
 import com.example.cinema.entity.Schedule;
 import com.example.cinema.entity.ScheduleSeat;
 import com.example.cinema.mapper.HallMapper;
+import com.example.cinema.mapper.MovieMapper;
 import com.example.cinema.mapper.ScheduleMapper;
 import com.example.cinema.mapper.ScheduleSeatMapper;
 import com.example.cinema.service.SeatService;
@@ -28,6 +30,7 @@ public class SeatServiceImpl implements SeatService {
     private final ScheduleMapper scheduleMapper;
     private final ScheduleSeatMapper scheduleSeatMapper;
     private final HallMapper hallMapper;
+    private final MovieMapper movieMapper;
 
     @Override
     public SeatMapView getSeatMap(Long scheduleId) {
@@ -119,11 +122,11 @@ public class SeatServiceImpl implements SeatService {
         return result;
     }
 
-    /** 场次有效（status=1）且未开场校验 */
     private void requireNotStarted(Schedule schedule) {
         if (schedule.getStatus() == null || schedule.getStatus() != 1) {
             throw BizException.of(409, "场次已取消");
         }
+        MovieSaleStatus.requireSaleable(movieMapper.selectById(schedule.getMovieId()));
         LocalDateTime showTime = schedule.getShowDate().atTime(schedule.getStartTime());
         if (!showTime.isAfter(LocalDateTime.now())) {
             throw BizException.of(409, "场次已开场");

@@ -17,6 +17,7 @@ import com.example.cinema.mapper.ScheduleMapper;
 import com.example.cinema.mapper.ScheduleSeatMapper;
 import com.example.cinema.service.MovieService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -38,8 +39,14 @@ public class MovieServiceImpl implements MovieService {
     private final ScheduleSeatMapper scheduleSeatMapper;
     private final HallMapper hallMapper;
 
+    @Value("${cinema.poster.allowed-hosts:picsum.photos}")
+    private String[] allowedPosterHosts;
+
     @Override
     public PageResult<Movie> listMovies(int page, int size, String keyword, String status) {
+        if (StringUtils.hasText(status) && !"SHOWING".equals(status) && !"UPCOMING".equals(status)) {
+            throw BizException.of(400, "公开电影状态只能为 SHOWING 或 UPCOMING");
+        }
         LambdaQueryWrapper<Movie> wrapper = new LambdaQueryWrapper<Movie>()
                 .and(StringUtils.hasText(keyword), w -> w
                         .like(Movie::getTitle, keyword)
@@ -189,6 +196,7 @@ public class MovieServiceImpl implements MovieService {
     }
 
     private void fillMovie(Movie movie, MovieSaveRequest request) {
+        validatePoster(request.getPoster());
         movie.setTitle(request.getTitle());
         movie.setPoster(request.getPoster());
         movie.setSynopsis(request.getSynopsis());
@@ -199,6 +207,24 @@ public class MovieServiceImpl implements MovieService {
         movie.setReleaseDate(request.getReleaseDate());
         movie.setRating(request.getRating());
         movie.setStatus(request.getStatus());
+    }
+
+    private void validatePoster(String poster) {
+        if (!StringUtils.hasText(poster)) {
+            return;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(poster);
+            String host = uri.getHost();
+            boolean allowed = host != null && java.util.Arrays.stream(allowedPosterHosts)
+                    .map(String::trim)
+                    .anyMatch(host::equalsIgnoreCase);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null || !allowed) {
+                throw BizException.of(400, "海报仅允许可信域名的 HTTPS 地址");
+            }
+        } catch (IllegalArgumentException e) {
+            throw BizException.of(400, "海报 URL 格式不正确");
+        }
     }
 
     private boolean hasActiveSchedule(Long movieId) {

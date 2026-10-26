@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS `order` (
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_user_status (user_id, status),
-  KEY idx_status_expire (status, expire_time),
+  KEY idx_status_expire_id (status, expire_time, id),
   KEY idx_order_schedule_status (schedule_id, status),
   CONSTRAINT chk_order_total_price CHECK (total_price >= 0),
   CONSTRAINT chk_order_status CHECK (status IN ('PENDING', 'PAID', 'CANCELLED', 'REFUNDED')),

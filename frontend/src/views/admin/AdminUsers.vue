@@ -35,6 +35,8 @@
             type="danger"
             size="small"
             plain
+            :loading="isPending(row.id)"
+            :disabled="isPending(row.id)"
             @click="handleToggle(row)"
           >封禁</el-button>
           <el-button
@@ -42,6 +44,8 @@
             type="success"
             size="small"
             plain
+            :loading="isPending(row.id)"
+            :disabled="isPending(row.id)"
             @click="handleToggle(row)"
           >启用</el-button>
         </template>
@@ -62,33 +66,49 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElButton, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import { adminGetUsers, adminUpdateUserStatus } from '../../api/admin'
+import { createLatestRequest } from '../../utils/latestRequest'
 
+const requests = createLatestRequest()
 const loading = ref(false)
 const records = ref([])
 const page = ref(1)
 const size = 10
 const total = ref(0)
+const pendingIds = ref(new Set())
 
 function formatTime(t) {
   return t ? t.replace('T', ' ').slice(0, 19) : ''
 }
+function isPending(id) { return pendingIds.value.has(id) }
+function setPending(id, value) {
+  const next = new Set(pendingIds.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  pendingIds.value = next
+}
 
 async function loadUsers() {
+  const requestId = requests.next()
   loading.value = true
   try {
     const res = await adminGetUsers({ page: page.value, size })
+    if (!requests.isLatest(requestId)) return
+    if (!res.data.records.length && page.value > 1) {
+      page.value -= 1
+      return loadUsers()
+    }
     records.value = res.data.records
     total.value = res.data.total
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
 
-/** A7 启用/封禁切换（二次确认）；封禁后该用户已签发 JWT 立即失效（拦截器实时校验） */
 async function handleToggle(row) {
+  if (isPending(row.id)) return
   const ban = row.status === 1
   try {
     await ElMessageBox.confirm(
@@ -100,16 +120,21 @@ async function handleToggle(row) {
   } catch {
     return
   }
+  if (isPending(row.id)) return
+  setPending(row.id, true)
   try {
     await adminUpdateUserStatus(row.id, ban ? 0 : 1)
     ElMessage.success(ban ? '已封禁，该用户令牌立即失效' : '已启用')
-    loadUsers()
   } catch {
-    loadUsers()
+    // 拦截器已提示
+  } finally {
+    setPending(row.id, false)
+    await loadUsers()
   }
 }
 
 onMounted(loadUsers)
+onBeforeUnmount(() => requests.invalidate())
 </script>
 
 <style scoped>

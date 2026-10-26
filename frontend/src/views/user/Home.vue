@@ -39,9 +39,9 @@
       <!-- 正在热映 -->
       <h3 id="hot-section" class="section-title">正在热映</h3>
       <div v-loading="loading" class="movie-grid">
-        <div v-for="movie in movies" :key="movie.id" class="movie-card" @click="goDetail(movie.id)">
+        <button v-for="movie in movies" :key="movie.id" type="button" class="movie-card" :aria-label="`查看《${movie.title}》详情`" @click="goDetail(movie.id)">
           <div class="poster-wrap">
-            <el-image :src="movie.poster" fit="cover" class="poster" lazy>
+            <el-image :src="movie.poster" fit="cover" class="poster" lazy referrerpolicy="no-referrer">
               <template #error>
                 <div class="poster-fallback">暂无海报</div>
               </template>
@@ -53,7 +53,7 @@
             <div class="movie-title">{{ movie.title }}</div>
             <div class="movie-meta">{{ movie.genre || '剧情' }} · {{ movie.duration }}分钟</div>
           </div>
-        </div>
+        </button>
         <el-empty v-if="!loading && movies.length === 0" description="没有找到相关电影" class="empty" />
       </div>
       <div class="pager">
@@ -79,9 +79,9 @@
       </div>
       <template v-else>
         <div v-loading="recoLoading" class="movie-grid">
-          <div v-for="movie in recommends" :key="movie.id" class="movie-card" @click="goDetail(movie.id)">
+          <button v-for="movie in recommends" :key="movie.id" type="button" class="movie-card" :aria-label="`查看《${movie.title}》详情`" @click="goDetail(movie.id)">
             <div class="poster-wrap">
-              <el-image :src="movie.poster" fit="cover" class="poster" lazy>
+              <el-image :src="movie.poster" fit="cover" class="poster" lazy referrerpolicy="no-referrer">
                 <template #error>
                   <div class="poster-fallback">暂无海报</div>
                 </template>
@@ -93,7 +93,7 @@
               <div class="movie-title">{{ movie.title }}</div>
               <div class="movie-meta">{{ movie.genre || '剧情' }} · {{ movie.duration }}分钟</div>
             </div>
-          </div>
+          </button>
           <el-empty v-if="!recoLoading && recommends.length === 0" description="暂无推荐，多买几张票试试~" class="empty" />
         </div>
       </template>
@@ -102,17 +102,20 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElButton, ElCard, ElEmpty, ElIcon, ElImage, ElInput, ElPagination } from 'element-plus'
 import { Search, Lock } from '@element-plus/icons-vue'
 import { getMovies } from '../../api/movie'
 import { getRecommend } from '../../api/extras'
 import { useUserStore } from '../../stores/user'
+import { createLatestRequest } from '../../utils/latestRequest'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
-
+const movieRequests = createLatestRequest()
+const recommendRequests = createLatestRequest()
 const keyword = ref('')
 const movies = ref([])
 const total = ref(0)
@@ -123,53 +126,42 @@ const recoLoading = ref(false)
 const recommends = ref([])
 
 async function loadMovies() {
+  const requestId = movieRequests.next()
   loading.value = true
   try {
     const res = await getMovies({ page: page.value, size: size.value, keyword: keyword.value || undefined })
+    if (!movieRequests.isLatest(requestId)) return
     movies.value = res.data.records
     total.value = res.data.total
   } finally {
-    loading.value = false
+    if (movieRequests.isLatest(requestId)) loading.value = false
   }
 }
-
-/** F14 猜你喜欢：仅登录用户请求（游客不发起 /extras/* 请求，DOC-003 §6） */
 async function loadRecommends() {
   if (!userStore.isLogin) return
+  const requestId = recommendRequests.next()
   recoLoading.value = true
   try {
     const res = await getRecommend()
-    recommends.value = res.data
+    if (recommendRequests.isLatest(requestId)) recommends.value = res.data
   } catch {
-    recommends.value = []
+    if (recommendRequests.isLatest(requestId)) recommends.value = []
   } finally {
-    recoLoading.value = false
+    if (recommendRequests.isLatest(requestId)) recoLoading.value = false
   }
 }
-
 function handleSearch() {
   page.value = 1
   loadMovies()
 }
-
-function goDetail(id) {
-  router.push(`/movie/${id}`)
-}
-
+function goDetail(id) { router.push(`/movie/${id}`) }
 function goHome() {
   keyword.value = ''
   page.value = 1
   loadMovies()
 }
-
-function scrollToHot() {
-  document.getElementById('hot-section')?.scrollIntoView({ behavior: 'smooth' })
-}
-
-function goLogin() {
-  router.push({ path: '/login', query: { redirect: route.fullPath } })
-}
-
+function scrollToHot() { document.getElementById('hot-section')?.scrollIntoView({ behavior: 'smooth' }) }
+function goLogin() { router.push({ path: '/login', query: { redirect: route.fullPath } }) }
 function handleLogout() {
   userStore.logout()
   router.push({ path: '/login', query: { redirect: route.fullPath } })
@@ -178,6 +170,10 @@ function handleLogout() {
 onMounted(() => {
   loadMovies()
   loadRecommends()
+})
+onBeforeUnmount(() => {
+  movieRequests.invalidate()
+  recommendRequests.invalidate()
 })
 </script>
 
@@ -298,11 +294,17 @@ onMounted(() => {
 /* 电影卡片：海报优先 3:4 */
 .movie-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 20px;
   min-height: 200px;
 }
 .movie-card {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  font: inherit;
   background: #fff;
   border-radius: var(--radius-m);
   overflow: hidden;

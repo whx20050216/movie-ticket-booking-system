@@ -18,4 +18,6 @@ public class OrderCreateResult {
     private BigDecimal totalPrice;
 
     private LocalDateTime expireTime;
+
+    private long payRemainingSeconds;
 }

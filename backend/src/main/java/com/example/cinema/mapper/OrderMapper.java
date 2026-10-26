@@ -2,11 +2,71 @@ package com.example.cinema.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.cinema.dto.MovieCooccurrence;
+import com.example.cinema.dto.SalesByDate;
+import com.example.cinema.dto.SalesByMovie;
 import com.example.cinema.entity.Order;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDate;
+import java.util.List;
+
 public interface OrderMapper extends BaseMapper<Order> {
+
+    @Select("""
+            SELECT COALESCE(SUM(items.ticket_count), 0)
+            FROM `order` o
+            LEFT JOIN (
+                SELECT order_id, COUNT(*) AS ticket_count
+                FROM order_item GROUP BY order_id
+            ) items ON items.order_id = o.id
+            WHERE o.user_id = #{userId} AND o.schedule_id = #{scheduleId} AND o.status = 'PENDING'
+            """)
+    long countPendingSeats(@Param("userId") Long userId, @Param("scheduleId") Long scheduleId);
+
+    @Select("""
+            SELECT id, schedule_id
+            FROM `order`
+            WHERE status = 'PENDING' AND expire_time < NOW() AND id > #{lastId}
+            ORDER BY id
+            LIMIT #{limit}
+            """)
+    List<Order> selectOverdueBatch(@Param("lastId") long lastId, @Param("limit") int limit);
+
+    @Select("""
+            SELECT m.title AS movieTitle,
+                   COALESCE(SUM(items.ticket_count), 0) AS ticketCount,
+                   COALESCE(SUM(o.total_price), 0) AS amount
+            FROM `order` o
+            JOIN schedule s ON s.id = o.schedule_id
+            JOIN movie m ON m.id = s.movie_id
+            LEFT JOIN (
+                SELECT order_id, COUNT(*) AS ticket_count
+                FROM order_item GROUP BY order_id
+            ) items ON items.order_id = o.id
+            WHERE o.status = 'PAID' AND s.show_date BETWEEN #{startDate} AND #{endDate}
+            GROUP BY m.id, m.title
+            ORDER BY amount DESC, m.id
+            """)
+    List<SalesByMovie> selectSalesByMovie(@Param("startDate") LocalDate startDate,
+                                          @Param("endDate") LocalDate endDate);
+
+    @Select("""
+            SELECT DATE_FORMAT(s.show_date, '%Y-%m-%d') AS date,
+                   COALESCE(SUM(items.ticket_count), 0) AS ticketCount,
+                   COALESCE(SUM(o.total_price), 0) AS amount
+            FROM `order` o
+            JOIN schedule s ON s.id = o.schedule_id
+            LEFT JOIN (
+                SELECT order_id, COUNT(*) AS ticket_count
+                FROM order_item GROUP BY order_id
+            ) items ON items.order_id = o.id
+            WHERE o.status = 'PAID' AND s.show_date BETWEEN #{startDate} AND #{endDate}
+            GROUP BY s.show_date
+            ORDER BY s.show_date
+            """)
+    List<SalesByDate> selectSalesByDate(@Param("startDate") LocalDate startDate,
+                                        @Param("endDate") LocalDate endDate);
 
     /**
      * F14 ItemCF 共现统计（DOC-002 §6.3）：一次 JOIN + GROUP BY 完成。

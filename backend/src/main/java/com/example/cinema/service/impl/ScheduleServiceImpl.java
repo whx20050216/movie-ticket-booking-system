@@ -18,6 +18,7 @@ import com.example.cinema.mapper.ScheduleMapper;
 import com.example.cinema.mapper.ScheduleSeatMapper;
 import com.example.cinema.service.ScheduleService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,7 +87,11 @@ public class ScheduleServiceImpl implements ScheduleService {
         Schedule schedule = new Schedule();
         fillSchedule(schedule, request);
         schedule.setStatus(1);
-        scheduleMapper.insert(schedule);
+        try {
+            scheduleMapper.insert(schedule);
+        } catch (DuplicateKeyException e) {
+            throw BizException.of(409, "与现有排期时间冲突");
+        }
 
         int seatCount = generateSeats(schedule.getId(), hall); // 细则 4（同事务）
         Map<String, Object> result = new HashMap<>();
@@ -135,12 +140,12 @@ public class ScheduleServiceImpl implements ScheduleService {
             scheduleSeatMapper.delete(new LambdaQueryWrapper<ScheduleSeat>()
                     .eq(ScheduleSeat::getScheduleId, schedule.getId()));
             schedule.setHallId(request.getHallId());
-            scheduleMapper.updateById(schedule);
+            updateSchedule(schedule);
             result.put("seatChanged", true);
             result.put("seatCount", generateSeats(schedule.getId(), hall));
         } else {
             // 不换影厅时不重建座位；有订单的排期已在上方禁止修改关键字段
-            scheduleMapper.updateById(schedule);
+            updateSchedule(schedule);
             result.put("seatChanged", false);
         }
         return result;
@@ -264,6 +269,14 @@ public class ScheduleServiceImpl implements ScheduleService {
         view.setPrice(s.getPrice());
         view.setStatus(s.getStatus());
         return view;
+    }
+
+    private void updateSchedule(Schedule schedule) {
+        try {
+            scheduleMapper.updateById(schedule);
+        } catch (DuplicateKeyException e) {
+            throw BizException.of(409, "与现有排期时间冲突");
+        }
     }
 
     private int toMinute(LocalTime time) {

@@ -61,7 +61,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
 import { useUserStore } from '../../stores/user'
 import { getProfile, updateProfile, updatePassword } from '../../api/auth'
 
@@ -102,6 +102,7 @@ async function loadProfile() {
 }
 
 async function handleSaveProfile() {
+  if (saving.value) return
   saving.value = true
   try {
     const res = await updateProfile({
@@ -109,8 +110,7 @@ async function handleSaveProfile() {
       phone: profile.phone || null,
       email: profile.email || null
     })
-    // 同步顶栏昵称（localStorage 持久化由 store 负责）
-    userStore.setUser(res.data)
+    userStore.setUser({ ...userStore.user, ...res.data })
     ElMessage.success('资料已保存')
   } finally {
     saving.value = false
@@ -118,6 +118,7 @@ async function handleSaveProfile() {
 }
 
 async function handleChangePassword() {
+  if (changing.value) return
   if (!pwd.oldPassword) {
     ElMessage.warning('请输入原密码')
     return

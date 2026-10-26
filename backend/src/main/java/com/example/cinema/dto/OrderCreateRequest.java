@@ -1,5 +1,9 @@
 package com.example.cinema.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.util.List;
@@ -11,8 +15,12 @@ import java.util.List;
 @Data
 public class OrderCreateRequest {
 
+    @NotNull(message = "场次不能为空")
+    @Positive(message = "场次不合法")
     private Long scheduleId;
 
     /** 1~6 个座位坐标，不得重复 */
-    private List<SeatCoord> seats;
+    @NotNull(message = "座位不能为空")
+    @Size(min = 1, max = 6, message = "座位数必须为 1~6 个")
+    private List<@Valid SeatCoord> seats;
 }

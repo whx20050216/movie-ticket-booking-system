@@ -14,9 +14,10 @@
         end-placeholder="结束日期"
         value-format="YYYY-MM-DD"
         :clearable="false"
+        :disabled-date="disabledDate"
         @change="loadStats"
       />
-      <span class="hint">口径：仅已出票（PAID）订单，按放映日期聚合</span>
+      <span class="hint">仅已出票（PAID）订单，按放映日期聚合；单次最多 90 天</span>
     </div>
 
     <div v-loading="loading">
@@ -50,21 +51,26 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import * as echarts from 'echarts'
+import { ElButton, ElDatePicker, ElTable, ElTableColumn } from 'element-plus'
+import * as echarts from 'echarts/core'
+import { BarChart, LineChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 import { adminGetSalesStats } from '../../api/admin'
+import { createLatestRequest } from '../../utils/latestRequest'
 
+echarts.use([BarChart, LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+const requests = createLatestRequest()
 function formatDate(d) {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
 }
-
 const today = new Date()
 const start = new Date(today)
 start.setDate(start.getDate() - 29)
 const dateRange = ref([formatDate(start), formatDate(today)])
-
 const loading = ref(false)
 const byMovie = ref([])
 const byDate = ref([])
@@ -73,21 +79,23 @@ const dateChartRef = ref(null)
 let movieChart = null
 let dateChart = null
 
+function disabledDate(date) {
+  if (!dateRange.value?.length) return false
+  return dateRange.value.some((value) => Math.abs(date - new Date(`${value}T00:00:00`)) >= 90 * 86400000)
+}
 async function loadStats() {
+  const requestId = requests.next()
   loading.value = true
   try {
-    const res = await adminGetSalesStats({
-      startDate: dateRange.value[0],
-      endDate: dateRange.value[1]
-    })
+    const res = await adminGetSalesStats({ startDate: dateRange.value[0], endDate: dateRange.value[1] })
+    if (!requests.isLatest(requestId)) return
     byMovie.value = res.data.byMovie
     byDate.value = res.data.byDate
     renderCharts()
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
-
 function renderCharts() {
   movieChart = movieChart || echarts.init(movieChartRef.value)
   movieChart.setOption({
@@ -95,41 +103,31 @@ function renderCharts() {
     grid: { left: 60, right: 30, top: 30, bottom: 60 },
     xAxis: { type: 'category', data: byMovie.value.map((x) => x.movieTitle), axisLabel: { rotate: 30 } },
     yAxis: { type: 'value', name: '销售额（元）' },
-    series: [{
-      name: '销售额',
-      type: 'bar',
-      data: byMovie.value.map((x) => Number(x.amount)),
-      itemStyle: { color: '#E63946' }
-    }]
+    series: [{ name: '销售额', type: 'bar', data: byMovie.value.map((x) => Number(x.amount)), itemStyle: { color: '#E63946' } }]
   }, true)
-
   dateChart = dateChart || echarts.init(dateChartRef.value)
   dateChart.setOption({
     tooltip: { trigger: 'axis' },
     legend: { data: ['销售额', '出票数'], top: 0 },
     grid: { left: 60, right: 60, top: 40, bottom: 40 },
     xAxis: { type: 'category', data: byDate.value.map((x) => x.date) },
-    yAxis: [
-      { type: 'value', name: '销售额（元）' },
-      { type: 'value', name: '出票数' }
-    ],
+    yAxis: [{ type: 'value', name: '销售额（元）' }, { type: 'value', name: '出票数' }],
     series: [
       { name: '销售额', type: 'line', smooth: true, data: byDate.value.map((x) => Number(x.amount)), itemStyle: { color: '#E63946' } },
       { name: '出票数', type: 'line', smooth: true, yAxisIndex: 1, data: byDate.value.map((x) => x.ticketCount), itemStyle: { color: '#FFB703' } }
     ]
   }, true)
 }
-
 function handleResize() {
   movieChart?.resize()
   dateChart?.resize()
 }
-
 onMounted(() => {
   loadStats()
   window.addEventListener('resize', handleResize)
 })
 onBeforeUnmount(() => {
+  requests.invalidate()
   window.removeEventListener('resize', handleResize)
   movieChart?.dispose()
   dateChart?.dispose()

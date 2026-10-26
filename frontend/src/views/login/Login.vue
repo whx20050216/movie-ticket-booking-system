@@ -79,7 +79,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage, ElTabPane, ElTabs } from 'element-plus'
 import { register } from '../../api/auth'
 import { useUserStore } from '../../stores/user'
 
@@ -134,18 +134,20 @@ function redirectAfterLogin() {
 }
 
 async function handleLogin() {
+  if (loading.value) return
   await loginFormRef.value.validate()
   loading.value = true
   try {
     await userStore.login(loginForm.value)
     ElMessage.success('登录成功')
-    router.push(redirectAfterLogin())
+    await router.push(redirectAfterLogin())
   } finally {
     loading.value = false
   }
 }
 
 async function handleRegister() {
+  if (loading.value) return
   await registerFormRef.value.validate()
   loading.value = true
   try {
@@ -173,8 +175,12 @@ async function handleRegister() {
   justify-content: center;
   background: linear-gradient(120deg, #1D2029 0%, #3A1520 55%, #6B1622 100%);
 }
+.login-page {
+  padding: 20px;
+  box-sizing: border-box;
+}
 .login-card {
-  width: 400px;
+  width: min(400px, 100%);
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-card);
 }

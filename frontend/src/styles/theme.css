@@ -118,3 +118,54 @@ a {
 .el-dialog {
   border-radius: var(--radius-m);
 }
+
+:focus-visible {
+  outline: 3px solid #FFB703;
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 10px 16px !important;
+  }
+  .topbar .search-box {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .topbar .user-area {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .topbar .username {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .main {
+    padding: 16px !important;
+  }
+  .el-dialog {
+    width: calc(100% - 24px) !important;
+  }
+  .el-pagination {
+    max-width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .query-bar .el-input,
+  .query-bar .el-select,
+  .query-bar .el-date-editor {
+    width: min(100%, 240px) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -8,6 +8,7 @@ import com.example.cinema.dto.OrderCreateResult;
 import com.example.cinema.dto.OrderPayView;
 import com.example.cinema.dto.OrderView;
 import com.example.cinema.service.OrderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +31,7 @@ public class OrderController {
 
     /** F7 提交订单（前端不传金额，totalPrice 后端计算） */
     @PostMapping
-    public R<OrderCreateResult> create(@RequestBody OrderCreateRequest request) {
+    public R<OrderCreateResult> create(@Valid @RequestBody OrderCreateRequest request) {
         return R.ok(orderService.create(UserContext.getUserId(), request));
     }
 

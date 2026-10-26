@@ -1,5 +1,7 @@
 package com.example.cinema.dto;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
 /**
@@ -8,7 +10,11 @@ import lombok.Data;
 @Data
 public class SeatCoord {
 
+    @NotNull(message = "座位排号不能为空")
+    @Positive(message = "座位排号不合法")
     private Integer row;
 
+    @NotNull(message = "座位列号不能为空")
+    @Positive(message = "座位列号不合法")
     private Integer col;
 }

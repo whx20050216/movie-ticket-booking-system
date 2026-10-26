@@ -19,7 +19,7 @@
           <el-button size="small" @click="openDialog(row)">编辑</el-button>
           <el-popconfirm title="确定删除该影厅？有有效排期的影厅无法删除" @confirm="remove(row)">
             <template #reference>
-              <el-button size="small" type="danger">删除</el-button>
+              <el-button size="small" type="danger" :loading="deletingIds.has(row.id)" :disabled="deletingIds.has(row.id)">删除</el-button>
             </template>
           </el-popconfirm>
         </template>
@@ -47,13 +47,16 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage, ElPopconfirm, ElTable, ElTableColumn } from 'element-plus'
 import { adminGetHalls, adminCreateHall, adminUpdateHall, adminDeleteHall } from '../../api/admin'
+import { createLatestRequest } from '../../utils/latestRequest'
 
+const requests = createLatestRequest()
 const loading = ref(false)
 const rows = ref([])
 const formRef = ref()
+const deletingIds = ref(new Set())
 const dialog = reactive({ visible: false, saving: false, form: {} })
 
 const rules = {
@@ -63,12 +66,13 @@ const rules = {
 }
 
 async function load() {
+  const requestId = requests.next()
   loading.value = true
   try {
     const res = await adminGetHalls()
-    rows.value = res.data
+    if (requests.isLatest(requestId)) rows.value = res.data
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
 
@@ -77,7 +81,15 @@ function openDialog(row) {
   dialog.visible = true
 }
 
+function setDeleting(id, value) {
+  const next = new Set(deletingIds.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  deletingIds.value = next
+}
+
 async function save() {
+  if (dialog.saving) return
   await formRef.value.validate()
   dialog.saving = true
   try {
@@ -89,23 +101,30 @@ async function save() {
       ElMessage.success('新增成功')
     }
     dialog.visible = false
-    load()
+    await load()
+  } catch {
+    // 拦截器已提示
   } finally {
     dialog.saving = false
   }
 }
 
 async function remove(row) {
+  if (deletingIds.value.has(row.id)) return
+  setDeleting(row.id, true)
   try {
     await adminDeleteHall(row.id)
     ElMessage.success('删除成功')
-    load()
   } catch {
     // 失败消息（如存在有效排期/订单）由 axios 拦截器统一提示
+  } finally {
+    setDeleting(row.id, false)
+    await load()
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => requests.invalidate())
 </script>
 
 <style scoped>

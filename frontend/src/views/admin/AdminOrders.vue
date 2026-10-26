@@ -58,6 +58,8 @@
             type="danger"
             size="small"
             plain
+            :loading="isPending(row.id)"
+            :disabled="isPending(row.id)"
             @click="handleRefund(row)"
           >强制退票</el-button>
         </template>
@@ -79,67 +81,75 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import { adminGetOrders, adminRefundOrder } from '../../api/admin'
+import { createLatestRequest } from '../../utils/latestRequest'
 
+const requests = createLatestRequest()
 const loading = ref(false)
 const records = ref([])
 const page = ref(1)
 const size = 10
 const total = ref(0)
+const pendingIds = ref(new Set())
 const query = reactive({ orderNo: '', username: '', status: '' })
-
 const STATUS_TEXT = { PENDING: '待支付', PAID: '已出票', CANCELLED: '已取消', REFUNDED: '已退票' }
 const STATUS_TYPE = { PENDING: 'warning', PAID: 'success', CANCELLED: 'info', REFUNDED: 'danger' }
 function statusText(s) { return STATUS_TEXT[s] || s }
 function statusType(s) { return STATUS_TYPE[s] || 'info' }
 function formatTime(t) { return t ? t.replace('T', ' ').slice(0, 19) : '' }
-
+function isPending(id) { return pendingIds.value.has(id) }
+function setPending(id, value) {
+  const next = new Set(pendingIds.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  pendingIds.value = next
+}
 async function loadOrders() {
+  const requestId = requests.next()
   loading.value = true
   try {
-    const res = await adminGetOrders({
-      page: page.value,
-      size,
-      orderNo: query.orderNo || undefined,
-      username: query.username || undefined,
-      status: query.status || undefined
-    })
+    const res = await adminGetOrders({ page: page.value, size,
+      orderNo: query.orderNo || undefined, username: query.username || undefined, status: query.status || undefined })
+    if (!requests.isLatest(requestId)) return
+    if (!res.data.records.length && page.value > 1) {
+      page.value -= 1
+      return loadOrders()
+    }
     records.value = res.data.records
     total.value = res.data.total
   } finally {
-    loading.value = false
+    if (requests.isLatest(requestId)) loading.value = false
   }
 }
-
 function handleSearch() {
   page.value = 1
   loadOrders()
 }
-
-/** A5 强制退票：跳过归属与时限校验，operator 记录当前管理员 */
 async function handleRefund(row) {
+  if (isPending(row.id)) return
   try {
-    await ElMessageBox.confirm(
-      `确定对订单 ${row.orderNo}（${row.username} / ${row.movieTitle}）执行强制退票吗？`,
-      '强制退票',
-      { type: 'warning', confirmButtonText: '确定退票', cancelButtonText: '取消' }
-    )
+    await ElMessageBox.confirm(`确定对订单 ${row.orderNo}（${row.username} / ${row.movieTitle}）执行强制退票吗？`,
+      '强制退票', { type: 'warning', confirmButtonText: '确定退票', cancelButtonText: '取消' })
   } catch {
     return
   }
+  if (isPending(row.id)) return
+  setPending(row.id, true)
   try {
     await adminRefundOrder(row.id)
     ElMessage.success('强制退票成功，座位已释放')
-    loadOrders()
   } catch {
-    loadOrders()
+    // 拦截器已提示
+  } finally {
+    setPending(row.id, false)
+    await loadOrders()
   }
 }
-
 onMounted(loadOrders)
+onBeforeUnmount(() => requests.invalidate())
 </script>
 
 <style scoped>
