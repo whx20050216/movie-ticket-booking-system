@@ -9,6 +9,7 @@ import com.example.cinema.dto.UpdatePasswordRequest;
 import com.example.cinema.dto.UpdateProfileRequest;
 import com.example.cinema.entity.User;
 import com.example.cinema.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,8 +38,10 @@ public class AuthController {
 
     /** F2/A1 登录 */
     @PostMapping("/login")
-    public R<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return R.ok(userService.login(request.getUsername(), request.getPassword()));
+    public R<LoginResponse> login(@Valid @RequestBody LoginRequest request,
+                                  HttpServletRequest httpRequest) {
+        return R.ok(userService.login(request.getUsername(), request.getPassword(),
+                httpRequest.getRemoteAddr()));
     }
 
     /** F12 查看资料（需登录） */

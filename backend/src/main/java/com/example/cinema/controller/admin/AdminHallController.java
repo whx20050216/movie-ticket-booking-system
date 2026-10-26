@@ -42,7 +42,7 @@ public class AdminHallController {
         return R.ok(hallService.update(request));
     }
 
-    /** 有有效排期的影厅禁止删除 */
+    /** 有任意排期的影厅禁止删除 */
     @DeleteMapping("/{id}")
     public R<Void> delete(@PathVariable Long id) {
         hallService.delete(id);

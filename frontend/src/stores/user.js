@@ -5,12 +5,12 @@ const TOKEN_KEY = 'cinema_token'
 const USER_KEY = 'cinema_user'
 
 /**
- * 用户状态（DOC-002 §5）：token 与用户信息持久化到 localStorage
+ * 用户状态（DOC-002 §5）：token 与用户信息持久化到 sessionStorage
  */
 export const useUserStore = defineStore('user', {
   state: () => ({
-    token: localStorage.getItem(TOKEN_KEY) || '',
-    user: JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+    token: sessionStorage.getItem(TOKEN_KEY) || '',
+    user: JSON.parse(sessionStorage.getItem(USER_KEY) || 'null')
   }),
   getters: {
     isLogin: (state) => !!state.token,
@@ -22,19 +22,19 @@ export const useUserStore = defineStore('user', {
       const res = await apiLogin(form)
       this.token = res.data.token
       this.user = res.data.user
-      localStorage.setItem(TOKEN_KEY, this.token)
-      localStorage.setItem(USER_KEY, JSON.stringify(this.user))
+      sessionStorage.setItem(TOKEN_KEY, this.token)
+      sessionStorage.setItem(USER_KEY, JSON.stringify(this.user))
       return res.data
     },
     setUser(user) {
       this.user = user
-      localStorage.setItem(USER_KEY, JSON.stringify(user))
+      sessionStorage.setItem(USER_KEY, JSON.stringify(user))
     },
     logout() {
       this.token = ''
       this.user = null
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(USER_KEY)
+      sessionStorage.removeItem(TOKEN_KEY)
+      sessionStorage.removeItem(USER_KEY)
     }
   }
 })

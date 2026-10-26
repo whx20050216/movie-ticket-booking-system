@@ -20,7 +20,9 @@ mybatis-plus:
 cinema:
   jwt:
     secret: ${CINEMA_JWT_SECRET}
-    expire-hours: 24
+    expire-hours: ${CINEMA_JWT_EXPIRE_HOURS:2}
+  cors:
+    allowed-origins: ${CINEMA_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   admin:
     username: ${CINEMA_ADMIN_USERNAME:admin}
     password: ${CINEMA_ADMIN_PASSWORD:}

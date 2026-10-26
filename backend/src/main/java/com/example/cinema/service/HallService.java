@@ -13,9 +13,9 @@ public interface HallService {
     /** A3 新增影厅 */
     Hall create(HallSaveRequest request);
 
-    /** A3 更新影厅：有有效排期的影厅禁止修改布局（rows/cols） */
+    /** A3 更新影厅：有任意排期的影厅禁止修改布局（rows/cols） */
     Hall update(HallSaveRequest request);
 
-    /** A3 删除影厅：有有效排期的影厅禁止删除 */
+    /** A3 删除影厅：有任意排期的影厅禁止删除 */
     void delete(Long id);
 }

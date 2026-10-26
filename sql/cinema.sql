@@ -21,7 +21,11 @@ CREATE TABLE IF NOT EXISTS user (
   email VARCHAR(64) DEFAULT NULL,
   role VARCHAR(10) NOT NULL DEFAULT 'USER',
   status TINYINT NOT NULL DEFAULT 1,
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  token_version BIGINT NOT NULL DEFAULT 0,
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT chk_user_role CHECK (role IN ('USER', 'ADMIN')),
+  CONSTRAINT chk_user_status CHECK (status IN (0, 1)),
+  CONSTRAINT chk_user_token_version CHECK (token_version >= 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -39,7 +43,10 @@ CREATE TABLE IF NOT EXISTS movie (
   release_date DATE DEFAULT NULL,
   rating DECIMAL(3,1) DEFAULT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'UPCOMING',
-  create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+  create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT chk_movie_duration CHECK (duration > 0),
+  CONSTRAINT chk_movie_rating CHECK (rating IS NULL OR rating BETWEEN 0 AND 10),
+  CONSTRAINT chk_movie_status CHECK (status IN ('UPCOMING', 'SHOWING', 'OFF'))
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -49,7 +56,9 @@ CREATE TABLE IF NOT EXISTS hall (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(32) NOT NULL UNIQUE,
   `rows` INT NOT NULL,
-  `cols` INT NOT NULL
+  `cols` INT NOT NULL,
+  CONSTRAINT chk_hall_rows CHECK (`rows` > 0),
+  CONSTRAINT chk_hall_cols CHECK (`cols` > 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -65,7 +74,11 @@ CREATE TABLE IF NOT EXISTS schedule (
   status TINYINT NOT NULL DEFAULT 1,
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_hall_date_start (hall_id, show_date, start_time),
-  KEY idx_movie_date (movie_id, show_date)
+  KEY idx_movie_date (movie_id, show_date),
+  CONSTRAINT chk_schedule_price CHECK (price > 0),
+  CONSTRAINT chk_schedule_status CHECK (status IN (0, 1)),
+  CONSTRAINT fk_schedule_movie FOREIGN KEY (movie_id) REFERENCES movie (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_schedule_hall FOREIGN KEY (hall_id) REFERENCES hall (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -78,7 +91,10 @@ CREATE TABLE IF NOT EXISTS schedule_seat (
   col_no INT NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'AVAILABLE',
   lock_expire_time DATETIME DEFAULT NULL,
-  UNIQUE KEY uk_sched_seat (schedule_id, row_no, col_no)
+  UNIQUE KEY uk_sched_seat (schedule_id, row_no, col_no),
+  CONSTRAINT chk_schedule_seat_coords CHECK (row_no > 0 AND col_no > 0),
+  CONSTRAINT chk_schedule_seat_status CHECK (status IN ('AVAILABLE', 'LOCKED', 'SOLD')),
+  CONSTRAINT fk_schedule_seat_schedule FOREIGN KEY (schedule_id) REFERENCES schedule (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -96,7 +112,12 @@ CREATE TABLE IF NOT EXISTS `order` (
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_user_status (user_id, status),
-  KEY idx_status_expire (status, expire_time)
+  KEY idx_status_expire (status, expire_time),
+  KEY idx_order_schedule_status (schedule_id, status),
+  CONSTRAINT chk_order_total_price CHECK (total_price >= 0),
+  CONSTRAINT chk_order_status CHECK (status IN ('PENDING', 'PAID', 'CANCELLED', 'REFUNDED')),
+  CONSTRAINT fk_order_user FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_order_schedule FOREIGN KEY (schedule_id) REFERENCES schedule (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -108,7 +129,10 @@ CREATE TABLE IF NOT EXISTS order_item (
   row_no INT NOT NULL,
   col_no INT NOT NULL,
   price DECIMAL(8,2) NOT NULL,
-  KEY idx_order (order_id)
+  UNIQUE KEY uk_order_item_coord (order_id, row_no, col_no),
+  CONSTRAINT chk_order_item_coords CHECK (row_no > 0 AND col_no > 0),
+  CONSTRAINT chk_order_item_price CHECK (price >= 0),
+  CONSTRAINT fk_order_item_order FOREIGN KEY (order_id) REFERENCES `order` (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- =====================================================================

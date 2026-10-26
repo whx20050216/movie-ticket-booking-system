@@ -1,6 +1,5 @@
 package com.example.cinema.config;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.cinema.common.BizException;
 import com.example.cinema.common.UserContext;
 import com.example.cinema.entity.User;
@@ -16,7 +15,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 /**
  * JWT 拦截器（DOC-002 §4 / DOC-003 §1、§4.6）：
  * 1. 校验 Authorization: Bearer <token>，解析用户身份；
- * 2. 实时查询 user.status，封禁用户立即拒绝（401）；
+ * 2. 实时查询用户状态与令牌版本，封禁或改密后立即拒绝旧令牌（401）；
  * 3. /api/admin/** 要求 ADMIN 角色，否则 403。
  */
 @Component
@@ -45,6 +44,12 @@ public class JwtInterceptor implements HandlerInterceptor {
         }
         if (user.getStatus() == null || user.getStatus() != 1) {
             throw BizException.of(401, "账号已被封禁");
+        }
+        Object tokenVersion = claims.get("tv");
+        if (!(tokenVersion instanceof Number version)
+                || user.getTokenVersion() == null
+                || version.longValue() != user.getTokenVersion()) {
+            throw BizException.of(401, "令牌已失效，请重新登录");
         }
         String path = request.getRequestURI();
         if (path.startsWith(ADMIN_PREFIX) && !"ADMIN".equals(user.getRole())) {

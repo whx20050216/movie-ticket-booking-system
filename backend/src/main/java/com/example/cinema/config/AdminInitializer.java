@@ -47,6 +47,7 @@ public class AdminInitializer implements ApplicationRunner {
         admin.setNickname("管理员");
         admin.setRole("ADMIN");
         admin.setStatus(1);
+        admin.setTokenVersion(0L);
         userMapper.insert(admin);
     }
 }

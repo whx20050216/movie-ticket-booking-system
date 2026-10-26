@@ -31,10 +31,7 @@ public interface MovieService {
     /** A2 更新电影 */
     Movie adminUpdate(MovieSaveRequest request);
 
-    /**
-     * A2 删除电影："有排期"（存在 show_date >= 今天且 status=1 的排期）禁止删除只能下架；
-     * 仅历史场次不影响删除。
-     */
+    /** A2 删除电影：存在任意排期（含历史或已取消）禁止删除，只能下架 */
     void adminDelete(Long id);
 
     /** A2 上/下架 */

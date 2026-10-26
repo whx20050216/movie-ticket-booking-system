@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.Date;
 
 /**
- * JWT 签发与校验（DOC-002 §2：有效期 24 小时）
+ * JWT 签发与校验。
  */
 @Component
 public class JwtUtils {
@@ -31,12 +31,13 @@ public class JwtUtils {
         this.expireMillis = Duration.ofHours(expireHours).toMillis();
     }
 
-    public String generate(Long userId, String username, String role) {
+    public String generate(Long userId, String username, String role, Long tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("role", role)
+                .claim("tv", tokenVersion)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expireMillis)))
                 .signWith(key)

@@ -17,7 +17,7 @@ cinema-booking/
 
 | 软件 | 版本 |
 |---|---|
-| JDK | 17 ~ 21（开发机为 21.0.8） |
+| JDK | 21（Spring Boot 3.5 基线，开发机为 21.0.8） |
 | Node.js | ≥ 22.12.0 |
 | MySQL | 8.x（开发机为 8.4.9） |
 
@@ -34,6 +34,8 @@ cinema-booking/
 
 或先用任意客户端登录后执行 `source sql/cinema.sql`。
 脚本仅用于全新创建 `cinema`（utf8mb4）；如果数据库已存在会立即失败，不会清空或修改现有数据。初始化包含 7 张表 + 11 部电影、2 个影厅、未来 7 天共 49 个场次及全部座位行，不创建登录用户或历史演示订单。
+
+已有 P1 数据库升级时，先备份，再仅执行一次 `sql/p2_migration.sql`；不要对已有库执行全新初始化脚本。迁移会检查孤儿引用与重复订单座位，发现异常会停止；约束或索引已存在时也不要重复执行。升级后重启后端，旧 JWT 会失效，用户需重新登录。
 
 为后端创建最小权限账号（将示例密码替换为自己的随机密码）：
 
@@ -52,6 +54,9 @@ export CINEMA_DB_PASSWORD='替换为数据库随机密码'
 export CINEMA_JWT_SECRET='替换为至少32字节的随机密钥'
 export CINEMA_ADMIN_PASSWORD='替换为12~64字符的首次管理员密码'
 # 可选，默认为 admin：export CINEMA_ADMIN_USERNAME=admin
+# 可选，JWT 默认 2 小时：export CINEMA_JWT_EXPIRE_HOURS=2
+# 可选，逗号分隔的精确跨域白名单（不要配置 *）：
+# export CINEMA_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 cd backend
 ./mvnw spring-boot:run
@@ -98,8 +103,8 @@ npm run dev
 
 **后台（管理员）**
 
-- A1 JWT 拦截器：实时校验用户状态（封禁立即 401）、`/api/admin/**` 要求 ADMIN 角色
-- A2 电影管理（增删改查 / 上下架，有有效排期禁删）、A3 影厅管理（改厅重建座位、有排期禁删）
+- A1 JWT 拦截器：实时校验用户状态与令牌版本（封禁或改密立即 401）、`/api/admin/**` 要求 ADMIN 角色
+- A2 电影管理（增删改查 / 上下架，有任意排期禁删）、A3 影厅管理（有任意排期禁改布局、禁删）
 - A4 排期管理（OFF 电影拒排、禁跨天、创建生成座位、改厅重建座位、有订单禁改关键字段/禁删、冲突校验含片长）
 - A5 订单管理（多条件查询 / 强制退票，跳过归属与时限并记录 operator）
 - A6 销售统计（仅 PAID、按放映日期，影片 / 日期双维度图表 + 表格）
@@ -111,8 +116,9 @@ npm run dev
 
 | 端 | 技术 | 版本 |
 |---|---|---|
-| 后端 | Spring Boot / MyBatis-Plus / MySQL / JJWT | 3.2.12 / 3.5.7 / 8.x / 0.12.6 |
-| 前端 | Vue / Vite / Element Plus / Pinia / Vue Router / Axios / ECharts | 3.5 / 5.4 / 2.9 / 2.3 / 4.5 / 1.7 / 6.1 |
+| 后端 | Spring Boot / MyBatis-Plus / MySQL / JJWT | 3.5.16 / 3.5.7 / 8.x / 0.12.6 |
+| 前端 | Vue / Vite / Element Plus / Pinia / Vue Router / Axios / ECharts | 3.5 / 8.3 / 2.14 / 2.3 / 4.6 / 1.20 / 6.1 |
+| 测试 | JUnit + Mockito / Vitest + jsdom | `./mvnw test` / `npm test` |
 
 ## 设计文档
 

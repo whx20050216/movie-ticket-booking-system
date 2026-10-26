@@ -33,5 +33,7 @@ public class User {
     /** 1 正常 0 封禁 */
     private Integer status;
 
+    private Long tokenVersion;
+
     private LocalDateTime createTime;
 }

@@ -2,6 +2,7 @@ package com.example.cinema.controller.admin;
 
 import com.example.cinema.common.PageResult;
 import com.example.cinema.common.R;
+import com.example.cinema.common.UserContext;
 import com.example.cinema.dto.AdminUserView;
 import com.example.cinema.dto.UserStatusUpdateRequest;
 import com.example.cinema.service.UserService;
@@ -39,7 +40,7 @@ public class AdminUserController {
     @PutMapping("/{id}/status")
     public R<Void> updateStatus(@PathVariable Long id,
                                 @Validated @RequestBody UserStatusUpdateRequest request) {
-        userService.adminUpdateStatus(id, request.getStatus());
+        userService.adminUpdateStatus(id, request.getStatus(), UserContext.getUserId());
         return R.ok();
     }
 }

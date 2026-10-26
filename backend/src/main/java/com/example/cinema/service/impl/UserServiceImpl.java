@@ -12,11 +12,13 @@ import com.example.cinema.dto.UpdatePasswordRequest;
 import com.example.cinema.dto.UpdateProfileRequest;
 import com.example.cinema.entity.User;
 import com.example.cinema.mapper.UserMapper;
+import com.example.cinema.service.LoginAttemptService;
 import com.example.cinema.service.UserService;
 import com.example.cinema.utils.JwtUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -27,6 +29,7 @@ public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
     private final JwtUtils jwtUtils;
+    private final LoginAttemptService loginAttemptService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Override
@@ -45,21 +48,27 @@ public class UserServiceImpl implements UserService {
         user.setEmail(request.getEmail());
         user.setRole("USER");
         user.setStatus(1);
+        user.setTokenVersion(0L);
         // 并发重名由 username 唯一索引兜底：DuplicateKeyException 由全局异常处理转为 409
         userMapper.insert(user);
     }
 
     @Override
-    public LoginResponse login(String username, String password) {
+    public LoginResponse login(String username, String password, String clientIp) {
+        loginAttemptService.checkAllowed(username, clientIp);
         User user = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, username));
         if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
+            loginAttemptService.recordFailure(username, clientIp);
             throw BizException.of(401, "用户名或密码错误");
         }
         if (user.getStatus() == null || user.getStatus() != 1) {
+            loginAttemptService.recordFailure(username, clientIp);
             throw BizException.of(401, "账号已被封禁");
         }
-        String token = jwtUtils.generate(user.getId(), user.getUsername(), user.getRole());
+        loginAttemptService.recordSuccess(username, clientIp);
+        String token = jwtUtils.generate(user.getId(), user.getUsername(), user.getRole(),
+                user.getTokenVersion());
         return new LoginResponse(token,
                 new LoginResponse.UserInfo(user.getId(), user.getUsername(), user.getRole(), user.getNickname()));
     }
@@ -81,15 +90,22 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void updatePassword(Long userId, UpdatePasswordRequest request) {
-        User user = requireUser(userId);
+        User user = userMapper.selectByIdForUpdate(userId);
+        if (user == null) {
+            throw BizException.of(404, "用户不存在");
+        }
         if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
             throw BizException.of(400, "原密码错误");
         }
-        User update = new User();
-        update.setId(userId);
-        update.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        userMapper.updateById(update);
+        int rows = userMapper.update(null, new UpdateWrapper<User>()
+                .eq("id", userId)
+                .set("password", passwordEncoder.encode(request.getNewPassword()))
+                .setSql("token_version = token_version + 1"));
+        if (rows != 1) {
+            throw BizException.of(409, "密码修改失败，请重试");
+        }
     }
 
     @Override
@@ -116,13 +132,21 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void adminUpdateStatus(Long id, Integer status) {
-        User user = userMapper.selectById(id);
+    @Transactional(rollbackFor = Exception.class)
+    public void adminUpdateStatus(Long id, Integer status, Long operatorId) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw BizException.of(400, "状态只能为 1（启用）或 0（封禁）");
+        }
+        if (status == 0 && id.equals(operatorId)) {
+            throw BizException.of(409, "不能封禁当前登录的管理员账号");
+        }
+        User user = userMapper.selectByIdForUpdate(id);
         if (user == null) {
             throw BizException.of(404, "用户不存在");
         }
-        if (status == null || (status != 0 && status != 1)) {
-            throw BizException.of(400, "状态只能为 1（启用）或 0（封禁）");
+        if (status == 0 && "ADMIN".equals(user.getRole()) && user.getStatus() == 1
+                && userMapper.selectEnabledAdminsForUpdate().size() <= 1) {
+            throw BizException.of(409, "不能封禁最后一个启用的管理员");
         }
         int rows = userMapper.update(null, new UpdateWrapper<User>()
                 .eq("id", id)

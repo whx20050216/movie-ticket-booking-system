@@ -166,9 +166,8 @@ public class MovieServiceImpl implements MovieService {
         if (movie == null) {
             throw BizException.of(404, "电影不存在");
         }
-        if (hasFutureSchedule(id)) {
-            // 有排期的电影禁止物理删除，只能下架（DOC-003 §3.6 A2）
-            throw BizException.of(409, "该电影存在有效排期，只能下架不能删除");
+        if (hasSchedule(id)) {
+            throw BizException.of(409, "该电影存在排期，只能下架不能删除");
         }
         movieMapper.deleteById(id);
     }
@@ -209,12 +208,9 @@ public class MovieServiceImpl implements MovieService {
         return count != null && count > 0;
     }
 
-    /** "有排期" = 存在 show_date >= 今天且 status=1 的排期（DOC-003 §3.6） */
-    private boolean hasFutureSchedule(Long movieId) {
+    private boolean hasSchedule(Long movieId) {
         Long count = scheduleMapper.selectCount(new LambdaQueryWrapper<Schedule>()
-                .eq(Schedule::getMovieId, movieId)
-                .ge(Schedule::getShowDate, LocalDate.now())
-                .eq(Schedule::getStatus, 1));
+                .eq(Schedule::getMovieId, movieId));
         return count != null && count > 0;
     }
 }

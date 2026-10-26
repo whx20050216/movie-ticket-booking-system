@@ -49,7 +49,7 @@ public class AdminMovieController {
         return R.ok(movieService.adminUpdate(request));
     }
 
-    /** 有有效排期的电影禁止删除（只能下架） */
+    /** 有任意排期的电影禁止删除（只能下架） */
     @DeleteMapping("/{id}")
     public R<Void> delete(@PathVariable Long id) {
         movieService.adminDelete(id);
