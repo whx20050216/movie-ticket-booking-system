@@ -119,7 +119,7 @@ npm run dev
 | 端 | 技术 | 版本 |
 |---|---|---|
 | 后端 | Spring Boot / MyBatis-Plus / MySQL / JJWT | 3.5.16 / 3.5.7 / 8.x / 0.12.6 |
-| 前端 | Vue / Vite / Element Plus / Pinia / Vue Router / Axios / ECharts | 3.5 / 8.3 / 2.14 / 2.3 / 4.6 / 1.20 / 6.1 |
+| 前端 | Vue / Vite / Element Plus / Pinia / Vue Router / Axios / ECharts | 3.5 / 8.4 / 2.14 / 2.3 / 4.6 / 1.23 / 6.1 |
 | 测试 | JUnit + Mockito / Vitest + jsdom | `./mvnw test` / `npm test` |
 
 ## 当前业务规则与运维配置
