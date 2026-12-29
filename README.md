@@ -9,7 +9,7 @@ cinema-booking/
 ├── backend/        # Spring Boot 后端（IDEA 打开，含 Maven Wrapper，无需系统 Maven）
 ├── frontend/       # Vue3 前端（VS Code 打开）
 ├── sql/            # 建库脚本 cinema.sql
-├── docs/           # 设计文档与任务卡
+├── docs/           # 设计文档
 └── README.md       # 本文件
 ```
 
@@ -176,4 +176,8 @@ cd frontend && npm test && npm run build && npm audit
 
 ## 设计文档
 
-见 `docs/`：决策记录、需求规格说明书（DOC-001）、概要设计说明书（DOC-002）、详细设计说明书（DOC-003）、数据库设计说明书（DOC-004），以及各批次任务卡。任务卡保留原始实施记录；与现行代码或文档不一致处，以各卡顶部的当前说明为准。
+见 `docs/设计文档/`：需求规格说明书（DOC-001）、概要设计说明书（DOC-002）、详细设计说明书（DOC-003）、数据库设计说明书（DOC-004），另附 UI 设计预览。代码与安全验证情况另见 `项目安全与代码质量审查报告.md`。
+
+## 开源许可
+
+本项目基于 [MIT License](LICENSE) 开源。

@@ -27,7 +27,7 @@
           </p>
         </div>
 
-        <!-- 暗色影厅氛围（任务卡08 §2.1） -->
+        <!-- 暗色影厅氛围 -->
         <div class="seat-stage">
           <!-- F13 智能推荐选座：pill 按钮组，推荐仅预选不写库，可再手动调整；再点当前高亮按钮取消全部已选 -->
           <div class="recommend-bar">
@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
   color: var(--text-2);
 }
 
-/* 暗色影厅氛围（任务卡08 §2.1） */
+/* 暗色影厅氛围 */
 .seat-stage {
   margin-top: 16px;
   border-radius: var(--radius-l);
